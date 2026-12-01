@@ -163,7 +163,9 @@ jobs:
       needs.test.result == 'success' &&
       needs.build-and-push.result == 'success'
     runs-on: ubuntu-latest
+    # markPullRequestReadyForReview exige contents: write en plus de pull-requests: write
     permissions:
+      contents: write
       pull-requests: write
     steps:
       - name: Sortir la PR du brouillon
