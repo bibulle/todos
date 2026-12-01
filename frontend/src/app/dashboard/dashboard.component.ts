@@ -1,0 +1,175 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import type { Module, Task } from '../models';
+import { StoreService } from '../store.service';
+import { ModuleDialogComponent } from './module-dialog.component';
+import { ModulePanelComponent } from './module-panel.component';
+import { TaskDialogComponent } from './task-dialog.component';
+
+const REFRESH_MS = 60_000;
+
+@Component({
+  selector: 'app-dashboard',
+  imports: [DatePipe, ModulePanelComponent, TaskDialogComponent, ModuleDialogComponent],
+  template: `
+    <div class="sheet">
+      <div class="titleblock">
+        <div>
+          <h1>Tâches</h1>
+          <div class="sub">CARNET DE BORD — TABLEAU DE BORD PERSONNEL</div>
+        </div>
+        <div class="meta">
+          PROJET : <b>Tâches Bibulle</b><br />
+          RÉV : <b>{{ store.version() || '—' }}</b> — DATE : <b>{{ today | date: 'yyyy-MM-dd' }}</b><br />
+          MODULES ACTIFS : <b>{{ store.modules().length }}</b> — OUVERTES : <b>{{ store.openTasks().length }}</b>
+        </div>
+        <div class="search">
+          <input
+            class="field"
+            type="search"
+            placeholder="Rechercher dans les tâches…"
+            aria-label="Rechercher"
+            [value]="query()"
+            (input)="onSearch($any($event.target).value)"
+          />
+        </div>
+      </div>
+
+      @if (query().trim()) {
+        <div class="panel results">
+          <div class="panel-head">
+            <span class="mod-id">RECHERCHE</span>
+            <span class="status"><span class="led"></span>{{ results().length }} résultat{{ results().length > 1 ? 's' : '' }}</span>
+          </div>
+          <div class="task-list">
+            @for (t of results(); track t.id) {
+              <div class="task-item" [class.done]="t.done">
+                <button type="button" class="task-check" [class.checked]="t.done" (click)="toggleResult(t)" [attr.aria-label]="(t.done ? 'Rouvrir ' : 'Terminer ') + t.title"></button>
+                <button type="button" class="task-text" (click)="editingTask.set(t)">{{ t.title }}</button>
+                <span class="task-due">{{ t.module_name }}</span>
+              </div>
+            } @empty {
+              <div class="note-empty">Aucune tâche ne correspond.</div>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="bus"></div>
+      <div class="grid">
+        @for (m of store.modules(); track m.id) {
+          <app-module-panel [module]="m" (edit)="editingModule.set(m)" (openTask)="editingTask.set($event)" />
+        }
+        <button type="button" class="panel placeholder" (click)="editingModule.set(null)">
+          <div class="plus">+</div>
+          <p>Nouveau module</p>
+        </button>
+      </div>
+
+      @if (archivedCount() || showArchived()) {
+        <div class="archived">
+          <button type="button" class="linkish" (click)="toggleArchived()">
+            {{ showArchived() ? 'Masquer' : 'Afficher' }} les modules archivés
+          </button>
+          @if (showArchived()) {
+            @for (m of archived(); track m.id) {
+              <button type="button" class="chip" (click)="editingModule.set(m)">{{ m.icon }} {{ m.name }}</button>
+            } @empty {
+              <span class="note-empty">aucun</span>
+            }
+          }
+        </div>
+      }
+
+      <footer>
+        @if (store.syncError()) {
+          Synchro indisponible, nouvelle tentative dans {{ refreshSeconds }} s
+        } @else if (store.lastSync(); as d) {
+          Dernière synchro : {{ d | date: 'HH:mm:ss' }}
+        }
+        — <button type="button" class="linkish" (click)="store.refresh()">Actualiser</button>
+        — <button type="button" class="linkish" (click)="store.logout()">Se déconnecter</button>
+      </footer>
+    </div>
+
+    @if (editingTask(); as t) {
+      <app-task-dialog [task]="t" [modules]="store.modules()" (closed)="taskClosed()" />
+    }
+    @if (editingModule() !== undefined) {
+      <app-module-dialog [module]="editingModule() ?? null" (closed)="moduleClosed()" />
+    }
+  `,
+})
+export class DashboardComponent {
+  protected readonly store = inject(StoreService);
+  protected readonly today = new Date();
+  protected readonly refreshSeconds = REFRESH_MS / 1000;
+
+  protected readonly editingTask = signal<Task | null>(null);
+  /** undefined = fermé, null = nouveau module */
+  protected readonly editingModule = signal<Module | null | undefined>(undefined);
+  protected readonly query = signal('');
+  protected readonly results = signal<Task[]>([]);
+  protected readonly showArchived = signal(false);
+  protected readonly archived = signal<Module[]>([]);
+  protected readonly archivedCount = computed(() => this.archived().length);
+
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    const timer = setInterval(() => void this.store.refresh(), REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void this.store.refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    });
+    void this.loadArchived();
+  }
+
+  protected onSearch(q: string): void {
+    this.query.set(q);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => void this.runSearch(), 250);
+  }
+
+  private async runSearch(): Promise<void> {
+    const q = this.query().trim();
+    if (!q) return this.results.set([]);
+    try {
+      this.results.set(await this.store.search(q));
+    } catch {
+      this.results.set([]);
+    }
+  }
+
+  protected async toggleResult(t: Task): Promise<void> {
+    await this.store.setDone(t, !t.done);
+    await this.runSearch();
+  }
+
+  protected taskClosed(): void {
+    this.editingTask.set(null);
+    if (this.query().trim()) void this.runSearch();
+  }
+
+  protected moduleClosed(): void {
+    this.editingModule.set(undefined);
+    void this.loadArchived();
+  }
+
+  protected async toggleArchived(): Promise<void> {
+    this.showArchived.update((v) => !v);
+    await this.loadArchived();
+  }
+
+  private async loadArchived(): Promise<void> {
+    try {
+      this.archived.set(await this.store.archivedModules());
+    } catch {
+      /* pas bloquant */
+    }
+  }
+}

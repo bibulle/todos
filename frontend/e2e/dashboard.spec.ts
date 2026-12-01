@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test';
+
+test('connexion, module, ajout, terminer, annuler, éditer', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('mauvais');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByText('Mot de passe incorrect')).toBeVisible();
+
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+
+  // Création d'un module
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Électronique');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Électronique"]');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('svg.icon')).toBeVisible();
+
+  // Ajout d'une tâche
+  await panel.getByPlaceholder('Nouvelle tâche…').fill('Mesurer les câbles');
+  await panel.getByRole('button', { name: 'Ajouter' }).click();
+  await expect(panel.getByText('Mesurer les câbles')).toBeVisible();
+  await expect(panel.locator('.status')).toContainText('1 ouverte');
+
+  // Terminer puis annuler
+  await panel.getByRole('button', { name: 'Terminer Mesurer les câbles' }).click();
+  await expect(panel.getByText('Aucune tâche ouverte')).toBeVisible();
+  await page.locator('.toast').getByRole('button', { name: 'Annuler' }).click();
+  await expect(panel.getByText('Mesurer les câbles')).toBeVisible();
+
+  // Édition : notes + échéance
+  await panel.getByRole('button', { name: 'Mesurer les câbles', exact: true }).click();
+  await page.locator('dialog textarea[name=notes]').fill('3 m de 2,5 mm²');
+  await page.locator('dialog input[name=due]').fill('2030-01-15');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(panel.locator('.task-due')).toHaveText('15/01/30');
+
+  // Recherche
+  await page.getByPlaceholder('Rechercher dans les tâches…').fill('2,5');
+  await expect(page.locator('.results')).toContainText('Mesurer les câbles');
+});

@@ -1,0 +1,218 @@
+// Application Express : API REST + PWA Angular (statique) + endpoint MCP (/mcp).
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import cookieParser from 'cookie-parser';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { Auth, COOKIE_NAME, SESSION_MAX_AGE } from './auth.js';
+import type { Config } from './config.js';
+import { Db, NotFoundError, ValidationError } from './db.js';
+import { buildMcpServer } from './mcp.js';
+
+type Handler = (req: Request, res: Response) => unknown;
+
+/** Convertit les erreurs métier en codes HTTP. */
+function api(handler: Handler) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const out = handler(req, res);
+      if (out !== undefined && !res.headersSent) res.json(out);
+    } catch (e) {
+      if (e instanceof NotFoundError) res.status(404).json({ error: e.message });
+      else if (e instanceof ValidationError) res.status(400).json({ error: e.message });
+      else next(e);
+    }
+  };
+}
+
+function body(req: Request): Record<string, unknown> {
+  const b = req.body;
+  if (b === undefined || b === null || typeof b !== 'object' || Array.isArray(b)) {
+    throw new ValidationError('Un objet JSON est attendu');
+  }
+  return b as Record<string, unknown>;
+}
+
+function id(req: Request): number {
+  const v = Number(req.params.id);
+  if (!Number.isInteger(v)) throw new NotFoundError('Identifiant invalide');
+  return v;
+}
+
+function pick(src: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.filter((k) => k in src).map((k) => [k, src[k]]));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface AppContext {
+  app: express.Express;
+  db: Db;
+}
+
+export function createApp(cfg: Config, db = new Db(cfg.dbPath, cfg.journalMode)): AppContext {
+  const auth = new Auth(cfg);
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+
+  app.get('/healthz', (_req, res) => {
+    res.type('text/plain').send('ok');
+  });
+
+  // ───────────────────────── MCP ─────────────────────────
+  // Sans état : un serveur + un transport par requête. L'auth est faite par mcpGuard.
+  const mcpHandler = async (req: Request, res: Response) => {
+    const server = buildMcpServer(db, cfg.version);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  };
+  const mcpJson = express.json({ limit: '1mb' });
+  app.post(['/mcp', '/mcp/'], auth.mcpGuard, mcpJson, mcpHandler);
+  app.all(['/mcp', '/mcp/'], auth.mcpGuard, (_req, res) => {
+    res.status(405).set('Allow', 'POST').json({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Method not allowed.' },
+      id: null,
+    });
+  });
+
+  // ───────────────────────── API ─────────────────────────
+  const r = express.Router();
+  r.use(express.json({ limit: '1mb' }));
+  r.use(cookieParser());
+
+  r.post('/login', async (req, res) => {
+    const pw = typeof req.body?.password === 'string' ? req.body.password : String(req.body?.password ?? '');
+    if (!auth.checkPassword(pw)) {
+      await sleep(cfg.appPassword ? 1000 : 0); // freine le brute-force
+      res.status(401).json({ error: 'Mot de passe incorrect' });
+      return;
+    }
+    res.cookie(COOKIE_NAME, auth.makeSession(), {
+      maxAge: SESSION_MAX_AGE * 1000,
+      httpOnly: true,
+      secure: cfg.cookieSecure,
+      sameSite: 'lax',
+      path: '/',
+    });
+    res.json({ ok: true });
+  });
+
+  r.post('/logout', (_req, res) => {
+    res.clearCookie(COOKIE_NAME, { path: '/' });
+    res.json({ ok: true });
+  });
+
+  r.use(auth.sessionGuard);
+
+  r.get('/me', api(() => ({ ok: true, version: cfg.version })));
+
+  r.get(
+    '/modules',
+    api((req) => db.listModules(['1', 'true'].includes(String(req.query.archived)))),
+  );
+  r.post(
+    '/modules',
+    api((req, res) => {
+      const d = body(req);
+      res.status(201);
+      return db.createModule(d.name ?? '', d.description ?? '', d.icon ?? '📁', d.color ?? '#0f766e');
+    }),
+  );
+  r.patch(
+    '/modules/:id',
+    api((req) => db.updateModule(id(req), pick(body(req), ['name', 'description', 'icon', 'color', 'archived', 'position']))),
+  );
+  r.delete(
+    '/modules/:id',
+    api((req) => db.deleteModule(id(req))),
+  );
+
+  r.get(
+    '/tasks',
+    api((req) => {
+      const q = req.query;
+      const moduleId = q.module_id ? Number(q.module_id) : null;
+      if (moduleId !== null && !Number.isInteger(moduleId)) throw new ValidationError('module_id invalide');
+      return db.listTasks(moduleId, String(q.status ?? 'open'), q.q ? String(q.q) : null, Number(q.limit ?? 500));
+    }),
+  );
+  r.post(
+    '/tasks',
+    api((req, res) => {
+      const d = body(req);
+      const t = db.createTask(Number(d.module_id) || 0, d.title ?? '', d.notes ?? '', d.due_date ?? null);
+      res.status(201);
+      return t;
+    }),
+  );
+  r.patch(
+    '/tasks/:id',
+    api((req) => db.updateTask(id(req), pick(body(req), ['title', 'notes', 'due_date', 'module_id', 'done']))),
+  );
+  r.delete(
+    '/tasks/:id',
+    api((req) => db.deleteTask(id(req))),
+  );
+
+  // JSON invalide → 400
+  r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError || (err as { type?: string })?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'JSON invalide' });
+      return;
+    }
+    next(err);
+  });
+  r.use((_req, res) => {
+    res.status(404).json({ error: 'Introuvable' });
+  });
+  app.use('/api', r);
+
+  // ───────────────────────── PWA Angular ─────────────────────────
+  const staticDir = resolveStaticDir(cfg.staticDir);
+  if (staticDir) {
+    app.use(
+      express.static(staticDir, {
+        index: false,
+        setHeaders: (res, path) => {
+          // index.html et le service worker doivent toujours être revalidés
+          if (/(index\.html|ngsw-worker\.js|ngsw\.json|manifest\.webmanifest)$/.test(path)) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    // Toutes les autres routes GET renvoient l'appli (routage côté client).
+    app.get(/^(?!\/api\/|\/mcp).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(join(staticDir, 'index.html'));
+    });
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(err);
+    if (!res.headersSent) res.status(500).json({ error: 'Erreur interne' });
+  });
+
+  return { app, db };
+}
+
+/** Dossier du build Angular : STATIC_DIR, sinon frontend/dist/frontend/browser, sinon ./public. */
+function resolveStaticDir(configured: string | null): string | null {
+  const here = new URL('.', import.meta.url).pathname;
+  const candidates = configured
+    ? [configured]
+    : [join(here, '../public'), join(here, '../../frontend/dist/frontend/browser')];
+  for (const c of candidates) {
+    const p = resolve(c);
+    if (existsSync(join(p, 'index.html'))) return p;
+  }
+  if (configured) console.warn(`STATIC_DIR=${configured} ne contient pas index.html : interface non servie.`);
+  return null;
+}

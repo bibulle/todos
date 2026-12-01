@@ -1,0 +1,190 @@
+// Serveur MCP : expose les modules et tâches à Claude.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { type Db, type Module, NotFoundError, type Task, type TaskFields, ValidationError } from './db.js';
+
+export const INSTRUCTIONS = `Gestionnaire de tâches personnel de Bibulle, organisé par modules (sujets : Électronique,
+Bricolage, Home Assistant…).
+- Un module se désigne par son nom (casse et accents ignorés) ou son id.
+- « J'ai fait / termine la tâche X » → complete_task. « Annule / supprime X » → delete_task.
+- Si le module d'une nouvelle tâche est ambigu, demander à l'utilisateur plutôt que deviner.
+- Pour retrouver une tâche à partir d'une description, utiliser list_tasks avec query.
+- Ne créer un module que si l'utilisateur le demande explicitement.
+`;
+
+const moduleRef = z.string().describe('Nom du module (ex. « Électronique ») ou son id');
+const taskId = z.number().int().describe('Identifiant numérique de la tâche');
+
+function slimTask(t: Task): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    id: t.id,
+    title: t.title,
+    module_name: t.module_name,
+    done: t.done,
+    created_at: t.created_at,
+  };
+  if (t.notes) out.notes = t.notes;
+  if (t.due_date) out.due_date = t.due_date;
+  if (t.done_at) out.done_at = t.done_at;
+  return out;
+}
+
+function slimModule(m: Module): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of ['id', 'name', 'icon', 'description', 'archived', 'open_count', 'done_count'] as const) {
+    if (k in m) out[k] = m[k];
+  }
+  return out;
+}
+
+/** Résultat d'outil : JSON en texte + contenu structuré (les listes sont enveloppées dans `result`). */
+function ok(value: unknown): CallToolResult {
+  const structured = Array.isArray(value) ? { result: value } : (value as Record<string, unknown>);
+  return { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: structured };
+}
+
+/** Transforme les erreurs métier en résultat isError pour que Claude voie le message. */
+function friendly<A>(fn: (args: A) => unknown): (args: A) => CallToolResult {
+  return (args: A) => {
+    try {
+      return ok(fn(args));
+    } catch (e) {
+      if (e instanceof ValidationError || e instanceof NotFoundError) {
+        return { content: [{ type: 'text', text: e.message }], isError: true };
+      }
+      throw e;
+    }
+  };
+}
+
+export function buildMcpServer(db: Db, version: string): McpServer {
+  const mcp = new McpServer({ name: 'todos', title: 'Tâches Bibulle', version }, { instructions: INSTRUCTIONS });
+
+  mcp.registerTool(
+    'list_modules',
+    {
+      description: 'Liste les modules avec leur nombre de tâches ouvertes et terminées.',
+      inputSchema: { include_archived: z.boolean().default(false) },
+      annotations: { readOnlyHint: true },
+    },
+    friendly(({ include_archived }) => db.listModules(include_archived).map(slimModule)),
+  );
+
+  mcp.registerTool(
+    'list_tasks',
+    {
+      description: 'Liste les tâches. Par défaut : les tâches ouvertes de tous les modules.',
+      inputSchema: {
+        module: z.string().nullish().describe('Filtrer sur un module (nom ou id). Vide = tous'),
+        status: z.enum(['open', 'done', 'all']).default('open'),
+        query: z.string().nullish().describe('Texte à chercher dans le titre et les notes'),
+        limit: z.number().int().min(1).max(500).default(100),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    friendly(({ module, status, query, limit }) => {
+      const moduleId = module ? db.findModule(module).id : null;
+      return db.listTasks(moduleId, status, query ?? null, limit).map(slimTask);
+    }),
+  );
+
+  mcp.registerTool(
+    'add_task',
+    {
+      description: 'Ajoute une tâche dans un module existant.',
+      inputSchema: {
+        module: moduleRef,
+        title: z.string().describe('Texte court de la tâche'),
+        notes: z.string().default('').describe('Détails optionnels (texte libre, Markdown accepté)'),
+        due_date: z.string().nullish().describe('Échéance optionnelle, AAAA-MM-JJ'),
+      },
+    },
+    friendly(({ module, title, notes, due_date }) =>
+      slimTask(db.createTask(db.findModule(module).id, title, notes, due_date ?? null)),
+    ),
+  );
+
+  mcp.registerTool(
+    'update_task',
+    {
+      description: 'Modifie une tâche (titre, notes, module, échéance). Seuls les champs fournis changent.',
+      inputSchema: {
+        task_id: taskId,
+        title: z.string().nullish(),
+        notes: z.string().nullish().describe('Remplace les notes existantes'),
+        module: z.string().nullish().describe('Déplacer vers ce module (nom ou id)'),
+        due_date: z.string().nullish().describe("AAAA-MM-JJ, ou chaîne vide pour retirer l'échéance"),
+      },
+    },
+    friendly(({ task_id, title, notes, module, due_date }) => {
+      const fields: TaskFields = { title, notes };
+      if (module) fields.module_id = db.findModule(module).id;
+      if (due_date != null) fields.due_date = due_date;
+      return slimTask(db.updateTask(task_id, fields));
+    }),
+  );
+
+  mcp.registerTool(
+    'complete_task',
+    {
+      description: 'Marque une tâche comme terminée.',
+      inputSchema: { task_id: taskId },
+      annotations: { idempotentHint: true },
+    },
+    friendly(({ task_id }) => slimTask(db.updateTask(task_id, { done: true }))),
+  );
+
+  mcp.registerTool(
+    'reopen_task',
+    {
+      description: 'Rouvre une tâche terminée.',
+      inputSchema: { task_id: taskId },
+      annotations: { idempotentHint: true },
+    },
+    friendly(({ task_id }) => slimTask(db.updateTask(task_id, { done: false }))),
+  );
+
+  mcp.registerTool(
+    'delete_task',
+    {
+      description: 'Supprime définitivement une tâche (pour une tâche faite, préférer complete_task).',
+      inputSchema: { task_id: taskId },
+      annotations: { destructiveHint: true },
+    },
+    friendly(({ task_id }) => ({ deleted: true, task: slimTask(db.deleteTask(task_id)) })),
+  );
+
+  mcp.registerTool(
+    'create_module',
+    {
+      description: "Crée un nouveau module (sujet). Uniquement sur demande explicite de l'utilisateur.",
+      inputSchema: {
+        name: z.string(),
+        description: z.string().default(''),
+        icon: z.string().default('📁').describe('Un emoji, ex. 🔌'),
+      },
+    },
+    friendly(({ name, description, icon }) => slimModule(db.createModule(name, description, icon))),
+  );
+
+  mcp.registerTool(
+    'update_module',
+    {
+      description: 'Renomme, modifie ou archive un module. Archiver le masque sans perdre ses tâches.',
+      inputSchema: {
+        module: moduleRef,
+        name: z.string().nullish(),
+        description: z.string().nullish(),
+        icon: z.string().nullish(),
+        archived: z.boolean().nullish().describe('true pour masquer le module, false pour le réafficher'),
+      },
+    },
+    friendly(({ module, name, description, icon, archived }) => {
+      const m = db.findModule(module);
+      return slimModule(db.updateModule(m.id, { name, description, icon, archived }));
+    }),
+  );
+
+  return mcp;
+}

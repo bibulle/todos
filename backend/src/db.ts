@@ -1,0 +1,335 @@
+// Couche de données SQLite : modules et tâches.
+// Schéma identique à la version Python : une base existante est reprise telle quelle.
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+
+export class NotFoundError extends Error {}
+export class ValidationError extends Error {}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS modules (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    icon        TEXT NOT NULL DEFAULT '📁',
+    color       TEXT NOT NULL DEFAULT '#0f766e',
+    position    INTEGER NOT NULL DEFAULT 0,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS modules_name ON modules(name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    module_id   INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    notes       TEXT NOT NULL DEFAULT '',
+    due_date    TEXT,
+    done        INTEGER NOT NULL DEFAULT 0,
+    done_at     TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_module ON tasks(module_id, done);
+`;
+
+const MAX_NAME = 60;
+const MAX_TITLE = 300;
+const MAX_NOTES = 20000;
+const DEFAULT_ICON = '📁';
+const DEFAULT_COLOR = '#0f766e';
+
+export interface Module {
+  id: number;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  position: number;
+  archived: boolean;
+  created_at: string;
+  open_count?: number;
+  done_count?: number;
+}
+
+export interface Task {
+  id: number;
+  module_id: number;
+  title: string;
+  notes: string;
+  due_date: string | null;
+  done: boolean;
+  done_at: string | null;
+  created_at: string;
+  updated_at: string;
+  module_name: string;
+  module_icon: string;
+}
+
+export type TaskStatus = 'open' | 'done' | 'all';
+
+export interface ModuleFields {
+  name?: string | null;
+  description?: string | null;
+  icon?: string | null;
+  color?: string | null;
+  archived?: boolean | null;
+  position?: number | null;
+}
+
+export interface TaskFields {
+  title?: string | null;
+  notes?: string | null;
+  /** undefined = inchangé, null ou '' = retirer l'échéance */
+  due_date?: string | null;
+  module_id?: number | null;
+  done?: boolean | null;
+}
+
+/** Horodatage ISO 8601 UTC à la seconde, au même format que la version Python. */
+export function now(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
+}
+
+/** Minuscule et sans accents, pour retrouver un module par son nom. */
+export function norm(s: string): string {
+  return s
+    .trim()
+    .replace(/^\[+|\]+$/g, '')
+    .trim()
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+}
+
+function clean(value: unknown, field: string, maxLen: number, required = false): string {
+  const v = value == null ? '' : String(value).trim();
+  if (required && !v) throw new ValidationError(`Le champ « ${field} » est obligatoire.`);
+  if ([...v].length > maxLen) throw new ValidationError(`Le champ « ${field} » dépasse ${maxLen} caractères.`);
+  return v;
+}
+
+function checkDate(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  const s = String(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) {
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]) return s;
+  }
+  throw new ValidationError('La date doit être au format AAAA-MM-JJ.');
+}
+
+type Row = Record<string, SQLInputValue>;
+
+function moduleRow(r: Row): Module {
+  const m = { ...r } as unknown as Module;
+  m.archived = Boolean(r.archived);
+  return m;
+}
+
+function taskRow(r: Row): Task {
+  const t = { ...r } as unknown as Task;
+  t.done = Boolean(r.done);
+  return t;
+}
+
+const TASK_SELECT = `
+    SELECT t.*, m.name AS module_name, m.icon AS module_icon
+    FROM tasks t JOIN modules m ON m.id = t.module_id
+`;
+
+export class Db {
+  readonly sql: DatabaseSync;
+
+  constructor(path: string, journalMode = 'DELETE') {
+    if (path !== ':memory:') mkdirSync(dirname(resolve(path)), { recursive: true });
+    this.sql = new DatabaseSync(path);
+    this.sql.exec('PRAGMA foreign_keys = ON');
+    // WAL est incompatible avec NFS : journal classique par défaut.
+    if (!/^[A-Za-z]+$/.test(journalMode)) throw new Error(`SQLITE_JOURNAL_MODE invalide : ${journalMode}`);
+    this.sql.exec(`PRAGMA journal_mode = ${journalMode}`);
+    this.sql.exec('PRAGMA busy_timeout = 5000');
+    this.sql.exec(SCHEMA);
+  }
+
+  close(): void {
+    this.sql.close();
+  }
+
+  private tx<T>(fn: () => T): T {
+    this.sql.exec('BEGIN');
+    try {
+      const r = fn();
+      this.sql.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.sql.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  // ───────────────────────── Modules ─────────────────────────
+
+  listModules(includeArchived = false): Module[] {
+    const sql = `
+      SELECT m.*,
+             COALESCE(SUM(CASE WHEN t.done = 0 THEN 1 END), 0) AS open_count,
+             COALESCE(SUM(CASE WHEN t.done = 1 THEN 1 END), 0) AS done_count
+      FROM modules m LEFT JOIN tasks t ON t.module_id = m.id
+      ${includeArchived ? '' : 'WHERE m.archived = 0'}
+      GROUP BY m.id ORDER BY m.archived, m.position, m.name COLLATE NOCASE`;
+    return (this.sql.prepare(sql).all() as Row[]).map(moduleRow);
+  }
+
+  getModule(id: number): Module {
+    const r = this.sql.prepare('SELECT * FROM modules WHERE id = ?').get(id) as Row | undefined;
+    if (!r) throw new NotFoundError(`Module ${id} introuvable.`);
+    return moduleRow(r);
+  }
+
+  /** Retrouve un module par son id ou son nom (casse et accents ignorés). */
+  findModule(ref: string | number): Module {
+    if (typeof ref === 'number' || /^\s*\d+\s*$/.test(ref)) return this.getModule(Number(ref));
+    const target = norm(ref);
+    for (const r of this.sql.prepare('SELECT * FROM modules').all() as Row[]) {
+      if (norm(String(r.name)) === target) return moduleRow(r);
+    }
+    const names = this.listModules().map((m) => m.name).join(', ');
+    throw new NotFoundError(`Module « ${ref} » introuvable. Modules existants : ${names || 'aucun'}.`);
+  }
+
+  private assertUniqueName(name: string, exceptId?: number): void {
+    for (const r of this.sql.prepare('SELECT id, name FROM modules').all() as Row[]) {
+      if (r.id !== exceptId && norm(String(r.name)) === norm(name)) {
+        throw new ValidationError(`Un module « ${r.name} » existe déjà.`);
+      }
+    }
+  }
+
+  createModule(name: unknown, description: unknown = '', icon: unknown = DEFAULT_ICON, color: unknown = DEFAULT_COLOR): Module {
+    const n = clean(name, 'nom', MAX_NAME, true);
+    this.assertUniqueName(n);
+    const pos = (this.sql.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM modules').get() as Row).p;
+    const res = this.sql
+      .prepare('INSERT INTO modules (name, description, icon, color, position, created_at) VALUES (?,?,?,?,?,?)')
+      .run(
+        n,
+        clean(description, 'description', 500),
+        clean(icon, 'icône', 16) || DEFAULT_ICON,
+        clean(color, 'couleur', 16) || DEFAULT_COLOR,
+        pos,
+        now(),
+      );
+    return this.getModule(Number(res.lastInsertRowid));
+  }
+
+  updateModule(id: number, fields: ModuleFields): Module {
+    this.getModule(id);
+    const u: Record<string, SQLInputValue> = {};
+    if (fields.name != null) {
+      const n = clean(fields.name, 'nom', MAX_NAME, true);
+      this.assertUniqueName(n, id);
+      u.name = n;
+    }
+    if (fields.description != null) u.description = clean(fields.description, 'description', 500);
+    if (fields.icon != null) u.icon = clean(fields.icon, 'icône', 16) || DEFAULT_ICON;
+    if (fields.color != null) u.color = clean(fields.color, 'couleur', 16) || DEFAULT_COLOR;
+    if (fields.archived != null) u.archived = fields.archived ? 1 : 0;
+    if (fields.position != null) {
+      const p = Number(fields.position);
+      if (!Number.isInteger(p)) throw new ValidationError('La position doit être un entier.');
+      u.position = p;
+    }
+    this.applyUpdate('modules', id, u);
+    return this.getModule(id);
+  }
+
+  deleteModule(id: number): Module {
+    const m = this.getModule(id);
+    this.tx(() => this.sql.prepare('DELETE FROM modules WHERE id = ?').run(id));
+    return m;
+  }
+
+  // ───────────────────────── Tâches ─────────────────────────
+
+  getTask(id: number): Task {
+    const r = this.sql.prepare(TASK_SELECT + ' WHERE t.id = ?').get(id) as Row | undefined;
+    if (!r) throw new NotFoundError(`Tâche ${id} introuvable.`);
+    return taskRow(r);
+  }
+
+  listTasks(moduleId: number | null = null, status: string = 'open', query: string | null = null, limit = 500): Task[] {
+    const where: string[] = [];
+    const params: SQLInputValue[] = [];
+    if (moduleId != null) {
+      where.push('t.module_id = ?');
+      params.push(moduleId);
+    }
+    if (status === 'open') where.push('t.done = 0');
+    else if (status === 'done') where.push('t.done = 1');
+    else if (status !== 'all') throw new ValidationError('status doit valoir open, done ou all.');
+    if (query) {
+      where.push('(t.title LIKE ? OR t.notes LIKE ?)');
+      params.push(`%${query}%`, `%${query}%`);
+    }
+    let sql = TASK_SELECT;
+    if (where.length) sql += ' WHERE ' + where.join(' AND ');
+    sql +=
+      status === 'done'
+        ? ' ORDER BY t.done_at DESC'
+        : ' ORDER BY t.done, (t.due_date IS NULL), t.due_date, t.created_at';
+    sql += ' LIMIT ?';
+    const lim = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 500;
+    params.push(Math.max(1, Math.min(lim, 2000)));
+    return (this.sql.prepare(sql).all(...params) as Row[]).map(taskRow);
+  }
+
+  createTask(moduleId: number, title: unknown, notes: unknown = '', dueDate: unknown = null): Task {
+    this.getModule(moduleId);
+    const ts = now();
+    const res = this.sql
+      .prepare('INSERT INTO tasks (module_id, title, notes, due_date, created_at, updated_at) VALUES (?,?,?,?,?,?)')
+      .run(
+        moduleId,
+        clean(title, 'titre', MAX_TITLE, true),
+        clean(notes, 'notes', MAX_NOTES),
+        checkDate(dueDate),
+        ts,
+        ts,
+      );
+    return this.getTask(Number(res.lastInsertRowid));
+  }
+
+  updateTask(id: number, fields: TaskFields): Task {
+    const current = this.getTask(id);
+    const u: Record<string, SQLInputValue> = {};
+    if (fields.title != null) u.title = clean(fields.title, 'titre', MAX_TITLE, true);
+    if (fields.notes != null) u.notes = clean(fields.notes, 'notes', MAX_NOTES);
+    if (fields.due_date !== undefined) u.due_date = checkDate(fields.due_date);
+    if (fields.module_id != null) u.module_id = this.getModule(Number(fields.module_id)).id;
+    if (fields.done != null && Boolean(fields.done) !== current.done) {
+      u.done = fields.done ? 1 : 0;
+      u.done_at = fields.done ? now() : null;
+    }
+    if (Object.keys(u).length) {
+      u.updated_at = now();
+      this.applyUpdate('tasks', id, u);
+    }
+    return this.getTask(id);
+  }
+
+  deleteTask(id: number): Task {
+    const t = this.getTask(id);
+    this.sql.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+    return t;
+  }
+
+  private applyUpdate(table: 'modules' | 'tasks', id: number, u: Record<string, SQLInputValue>): void {
+    const keys = Object.keys(u);
+    if (!keys.length) return;
+    const sets = keys.map((k) => `${k} = ?`).join(', ');
+    this.sql.prepare(`UPDATE ${table} SET ${sets} WHERE id = ?`).run(...keys.map((k) => u[k]), id);
+  }
+}

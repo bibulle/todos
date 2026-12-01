@@ -1,0 +1,101 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { App } from './app';
+import { dueInfo } from './due-date.pipe';
+import { moduleDescription, moduleIcon, norm } from './icons';
+import type { Module, Task } from './models';
+
+const mod = (over: Partial<Module> = {}): Module => ({
+  id: 1,
+  name: 'Électronique',
+  description: '',
+  icon: '🔌',
+  color: '#0f766e',
+  position: 1,
+  archived: false,
+  created_at: '2026-12-01T14:00:00+00:00',
+  open_count: 1,
+  done_count: 0,
+  ...over,
+});
+
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 7,
+  module_id: 1,
+  title: 'Mesurer les câbles',
+  notes: '',
+  due_date: null,
+  done: false,
+  done_at: null,
+  created_at: '2026-12-01T14:00:00+00:00',
+  updated_at: '2026-12-01T14:00:00+00:00',
+  module_name: 'Électronique',
+  module_icon: '🔌',
+  ...over,
+});
+
+describe('helpers', () => {
+  it('normalise les noms de module', () => {
+    expect(norm('  Électronique ')).toBe('electronique');
+  });
+
+  it("reprend les pictogrammes de l'ancien dashboard", () => {
+    expect(moduleIcon('electronique')).toContain('<path');
+    expect(moduleIcon('Home Assistant')).toContain('<rect');
+    expect(moduleIcon('Cuisine')).toBeNull();
+    expect(moduleDescription('Bricolage', '')).toContain('outillage');
+    expect(moduleDescription('Bricolage', 'Perso')).toBe('Perso');
+  });
+
+  it('formate les échéances', () => {
+    expect(dueInfo('2026-12-24', '2026-12-01')).toEqual({ label: '24/12', late: false });
+    expect(dueInfo('2026-11-20', '2026-12-01')).toEqual({ label: '20/11', late: true });
+    expect(dueInfo('2027-01-05', '2026-12-01').label).toBe('05/01/27');
+    expect(dueInfo('2026-12-01', '2026-12-01').label).toBe("aujourd'hui");
+  });
+});
+
+describe('App', () => {
+  let http: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it("affiche la connexion quand la session n'est pas valide", async () => {
+    const fixture = TestBed.createComponent(App);
+    http.expectOne('/api/me').flush({ error: 'Non connecté' }, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-login')).toBeTruthy();
+    expect(el.querySelector('input[type=password]')).toBeTruthy();
+  });
+
+  it('affiche un panneau par module avec ses tâches ouvertes', async () => {
+    const fixture = TestBed.createComponent(App);
+    http.expectOne('/api/me').flush({ ok: true, version: '2.0.0' });
+    await fixture.whenStable();
+    http.expectOne('/api/modules').flush([mod(), mod({ id: 2, name: 'Cuisine', icon: '🍳', open_count: 0 })]);
+    http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([task()]);
+    http.match((r) => r.url === '/api/modules' && r.params.get('archived') === '1').forEach((r) => r.flush([]));
+    await new Promise((r) => setTimeout(r));
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const panels = el.querySelectorAll('app-module-panel');
+    expect(panels.length).toBe(2);
+    expect(panels[0].querySelector('.mod-id')?.textContent).toContain('MOD.01');
+    expect(panels[0].querySelector('svg.icon')).toBeTruthy();
+    expect(panels[0].textContent).toContain('Mesurer les câbles');
+    expect(panels[1].querySelector('.icon-emoji')?.textContent).toContain('🍳');
+    expect(panels[1].textContent).toContain('Aucune tâche ouverte');
+    expect(el.querySelector('.meta')?.textContent).toContain('2.0.0');
+  });
+});
