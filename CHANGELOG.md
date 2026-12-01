@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/bibulle/todos/compare/todos-v1.1.0...todos-v1.2.0) (2026-12-01)
+
+
+### Features
+
+* icônes Material Icons pour les modules ([963beda](https://github.com/bibulle/todos/commit/963beda79334481a215265f55e28615729852e13))
+* icônes Material Icons pour les modules ([46e3341](https://github.com/bibulle/todos/commit/46e334185c82060963e989cc2ee01da67b57a49a))
+
 ## [1.1.0](https://github.com/bibulle/todos/compare/todos-v1.0.0...todos-v1.1.0) (2026-12-01)
 
 
