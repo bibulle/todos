@@ -16,6 +16,37 @@ const ICONS: Record<string, string> = {
     '<rect x="6" y="6" width="16" height="11" rx="2" transform="rotate(-45 14 11.5)"/><line x1="22" y1="20" x2="40" y2="38" stroke-width="2.4"/>',
 };
 
+/** Nom d'icône Material (ligature : minuscules, chiffres, « _ »), ex. « electrical_services ». */
+export function isMaterialIconName(icon: string): boolean {
+  return /^[a-z][a-z0-9_]{1,40}$/.test(icon.trim());
+}
+
+export type ModuleIconView =
+  | { kind: 'material'; name: string }
+  | { kind: 'svg'; svg: string }
+  | { kind: 'emoji'; text: string };
+
+/**
+ * Ce qu'affiche un panneau, par ordre de priorité :
+ * 1. le champ « icône » contient un nom d'icône Material → cette icône ;
+ * 2. le module porte un nom connu → pictogramme au trait de l'ancien dashboard ;
+ * 3. sinon le champ « icône » tel quel (emoji).
+ */
+export function moduleIconView(name: string, icon: string): ModuleIconView {
+  if (isMaterialIconName(icon)) return { kind: 'material', name: icon.trim() };
+  const svg = moduleIcon(name);
+  if (svg) return { kind: 'svg', svg };
+  return { kind: 'emoji', text: icon || '📁' };
+}
+
+/** Quelques icônes Material proposées dans la fenêtre du module. */
+export const MATERIAL_SUGGESTIONS = [
+  'electrical_services', 'memory', 'cable', 'bolt', 'developer_board',
+  'home', 'cottage', 'sensors', 'lightbulb', 'thermostat',
+  'construction', 'handyman', 'carpenter', 'hardware', 'build',
+  'pool', 'yard', 'park', 'directions_car', 'kitchen', 'factory', 'sports_esports', 'golf_course', 'photo_library',
+];
+
 /** Tracé SVG pour un module connu, sinon null (on affiche alors son emoji). */
 export function moduleIcon(name: string): string | null {
   return ICONS[norm(name)] ?? null;

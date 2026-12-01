@@ -162,7 +162,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       inputSchema: {
         name: z.string(),
         description: z.string().default(''),
-        icon: z.string().default('📁').describe('Un emoji, ex. 🔌'),
+        icon: z.string().default('📁').describe("Un emoji (ex. 🔌) ou un nom d'icône Material Icons (ex. electrical_services)"),
       },
     },
     friendly(({ name, description, icon }) => slimModule(db.createModule(name, description, icon))),
@@ -176,7 +176,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
         module: moduleRef,
         name: z.string().nullish(),
         description: z.string().nullish(),
-        icon: z.string().nullish(),
+        icon: z.string().nullish().describe("Un emoji ou un nom d'icône Material Icons (ex. construction)"),
         archived: z.boolean().nullish().describe('true pour masquer le module, false pour le réafficher'),
       },
     },

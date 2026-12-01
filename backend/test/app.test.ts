@@ -157,6 +157,12 @@ describe('db', () => {
     expect(mem.findModule(String(m.id)).name).toBe('Home Assistant');
   });
 
+  it('accepts Material icon names as module icon', () => {
+    const m = mem.updateModule(mem.findModule('home assistant').id, { icon: 'electrical_services' });
+    expect(m.icon).toBe('electrical_services');
+    expect(() => mem.updateModule(m.id, { icon: 'x'.repeat(41) })).toThrow('40');
+  });
+
   it('rejects impossible dates', () => {
     const m = mem.findModule('home assistant');
     expect(() => mem.createTask(m.id, 'x', '', '2026-02-30')).toThrow('AAAA-MM-JJ');

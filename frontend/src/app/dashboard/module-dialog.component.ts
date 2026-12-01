@@ -1,5 +1,6 @@
 import { Component, type OnInit, type ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MATERIAL_SUGGESTIONS, isMaterialIconName } from '../icons';
 import type { Module } from '../models';
 import { StoreService } from '../store.service';
 
@@ -15,12 +16,33 @@ import { StoreService } from '../store.service';
           <button type="button" class="icon-btn" (click)="dlg.close()" aria-label="Fermer">✕</button>
         </header>
         <div class="row">
-          <label class="narrow">Icône<input class="field" name="icon" maxlength="16" placeholder="📁" [(ngModel)]="icon" /></label>
+          <label class="narrow"
+            >Icône
+            <span class="icon-input">
+              @if (isMaterial(icon)) {
+                <span class="icon-material preview" aria-hidden="true">{{ icon.trim() }}</span>
+              }
+              <input class="field" name="icon" maxlength="40" placeholder="📁" list="material-icons" [(ngModel)]="icon" />
+            </span>
+          </label>
           <label>Nom<input class="field" name="name" required maxlength="60" [(ngModel)]="name" /></label>
         </div>
         <label>Description<input class="field" name="description" maxlength="500" [(ngModel)]="description" /></label>
+        <datalist id="material-icons">
+          @for (n of suggestions; track n) {
+            <option [value]="n"></option>
+          }
+        </datalist>
+        <div class="icon-picker" role="list" aria-label="Icônes suggérées">
+          @for (n of suggestions; track n) {
+            <button type="button" class="icon-pick" role="listitem" [class.selected]="icon.trim() === n" [title]="n" (click)="icon = n">
+              <span class="icon-material" aria-hidden="true">{{ n }}</span>
+            </button>
+          }
+        </div>
         <p class="meta-line">
-          Les modules Électronique, Home Assistant, Bricolage et Satisfactory gardent leur pictogramme « plan » ; les autres affichent l'emoji.
+          Icône : un nom d'icône Material (ex. <code>electrical_services</code>, liste sur fonts.google.com/icons) ou un emoji.
+          Laissé en emoji, un module Électronique, Home Assistant, Bricolage ou Satisfactory garde son pictogramme « plan ».
         </p>
         <footer class="dialog-foot">
           @if (module(); as m) {
@@ -43,6 +65,8 @@ export class ModuleDialogComponent implements OnInit {
 
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   protected readonly busy = signal(false);
+  protected readonly suggestions = MATERIAL_SUGGESTIONS;
+  protected readonly isMaterial = isMaterialIconName;
   protected name = '';
   protected description = '';
   protected icon = '';

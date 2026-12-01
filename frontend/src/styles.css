@@ -211,6 +211,65 @@ button {
   fill: none;
   stroke-width: 1.6;
 }
+.icon-material {
+  font-family: 'Material Icons Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  color: var(--paper);
+}
+.icon.icon-material {
+  width: 40px;
+  height: 40px;
+}
+.icon-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-input .preview {
+  font-size: 26px;
+  color: var(--copper-bright);
+}
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 6px;
+}
+.icon-pick {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.icon-pick .icon-material {
+  font-size: 24px;
+  color: var(--paper-dim);
+}
+.icon-pick:hover .icon-material,
+.icon-pick.selected .icon-material {
+  color: var(--copper-bright);
+}
+.icon-pick.selected {
+  border-color: var(--copper-bright);
+}
+.meta-line code {
+  color: var(--paper);
+}
 .icon-emoji {
   font-size: 32px;
   line-height: 40px;
@@ -488,7 +547,7 @@ footer {
   flex: 1;
 }
 .dialog label.narrow {
-  flex: 0 0 90px;
+  flex: 0 0 200px;
 }
 .dialog .row {
   display: flex;

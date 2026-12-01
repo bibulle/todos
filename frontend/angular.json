@@ -30,6 +30,7 @@
               "@fontsource/ibm-plex-mono/latin-600.css",
               "@fontsource/ibm-plex-sans/latin-400.css",
               "@fontsource/ibm-plex-sans/latin-600.css",
+              "@fontsource/material-icons-outlined/400.css",
               "src/styles.css"
             ]
           },
