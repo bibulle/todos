@@ -65,16 +65,18 @@ import { StoreService } from '../store.service';
       }
     </div>
 
-    <form class="add-row" (submit)="add($event, input)">
-      <input #input class="field" placeholder="Nouvelle tâche…" maxlength="300" autocomplete="off" [attr.aria-label]="'Nouvelle tâche dans ' + module().name" />
-      <button type="submit" class="btn btn-primary" aria-label="Ajouter">+</button>
-    </form>
-
-    @if (module().done_count) {
-      <button type="button" class="btn btn-secondary" (click)="toggleDone()">
-        {{ showDone() ? 'Masquer les terminées' : 'Terminées (' + module().done_count + ')' }}
-      </button>
-    }
+    <!-- Pied du panneau, collé en bas : la ligne « Nouvelle tâche » est alignée d'un panneau à l'autre -->
+    <div class="panel-foot">
+      @if (module().done_count) {
+        <button type="button" class="btn btn-secondary" (click)="toggleDone()">
+          {{ showDone() ? 'Masquer les terminées' : 'Terminées (' + module().done_count + ')' }}
+        </button>
+      }
+      <form class="add-row" (submit)="add($event, input)">
+        <input #input class="field" placeholder="Nouvelle tâche…" maxlength="300" autocomplete="off" [attr.aria-label]="'Nouvelle tâche dans ' + module().name" />
+        <button type="submit" class="btn btn-primary" aria-label="Ajouter">+</button>
+      </form>
+    </div>
   `,
 })
 export class ModulePanelComponent {

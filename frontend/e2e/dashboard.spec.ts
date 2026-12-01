@@ -41,3 +41,28 @@ test('connexion, module, ajout, terminer, annuler, éditer', async ({ page }) =>
   await page.getByPlaceholder('Rechercher dans les tâches…').fill('2,5');
   await expect(page.locator('.results')).toContainText('Mesurer les câbles');
 });
+
+test('la ligne « Nouvelle tâche » est alignée en bas de chaque panneau (#10)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  for (const name of ['Home Assistant', 'Bricolage']) {
+    await page.getByRole('button', { name: 'Nouveau module' }).click();
+    await page.locator('dialog input[name=name]').fill(name);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.locator(`app-module-panel[data-module="${name}"]`)).toBeVisible();
+  }
+  const ha = page.locator('app-module-panel[data-module="Home Assistant"]');
+  for (const t of ['Capteur piscine', 'Automatisation volets', 'Mise à jour ESPHome']) {
+    await ha.getByPlaceholder('Nouvelle tâche…').fill(t);
+    await ha.getByRole('button', { name: 'Ajouter' }).click();
+    await expect(ha.getByText(t)).toBeVisible();
+  }
+
+  const bottom = async (name: string) => {
+    const box = await page.locator(`app-module-panel[data-module="${name}"] .add-row`).boundingBox();
+    return box!.y + box!.height;
+  };
+  expect(Math.abs((await bottom('Home Assistant')) - (await bottom('Bricolage')))).toBeLessThan(1);
+});

@@ -402,6 +402,12 @@ textarea.field {
   resize: vertical;
   font-family: var(--sans);
 }
+.panel-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .add-row {
   display: flex;
   gap: 6px;
