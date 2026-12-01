@@ -37,6 +37,8 @@ CREATE INDEX IF NOT EXISTS tasks_module ON tasks(module_id, done);
 const MAX_NAME = 60;
 const MAX_TITLE = 300;
 const MAX_NOTES = 20000;
+/** Un emoji, ou un nom d'icône Material (ex. « electrical_services »). */
+const MAX_ICON = 40;
 const DEFAULT_ICON = '📁';
 const DEFAULT_COLOR = '#0f766e';
 
@@ -217,7 +219,7 @@ export class Db {
       .run(
         n,
         clean(description, 'description', 500),
-        clean(icon, 'icône', 16) || DEFAULT_ICON,
+        clean(icon, 'icône', MAX_ICON) || DEFAULT_ICON,
         clean(color, 'couleur', 16) || DEFAULT_COLOR,
         pos,
         now(),
@@ -234,7 +236,7 @@ export class Db {
       u.name = n;
     }
     if (fields.description != null) u.description = clean(fields.description, 'description', 500);
-    if (fields.icon != null) u.icon = clean(fields.icon, 'icône', 16) || DEFAULT_ICON;
+    if (fields.icon != null) u.icon = clean(fields.icon, 'icône', MAX_ICON) || DEFAULT_ICON;
     if (fields.color != null) u.color = clean(fields.color, 'couleur', 16) || DEFAULT_COLOR;
     if (fields.archived != null) u.archived = fields.archived ? 1 : 0;
     if (fields.position != null) {

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { dueInfo } from './due-date.pipe';
-import { moduleDescription, moduleIcon, norm } from './icons';
+import { isMaterialIconName, moduleDescription, moduleIcon, moduleIconView, norm } from './icons';
 import type { Module, Task } from './models';
 
 const mod = (over: Partial<Module> = {}): Module => ({
@@ -48,6 +48,15 @@ describe('helpers', () => {
     expect(moduleDescription('Bricolage', 'Perso')).toBe('Perso');
   });
 
+  it('choisit entre icône Material, pictogramme « plan » et emoji', () => {
+    expect(isMaterialIconName('electrical_services')).toBe(true);
+    expect(isMaterialIconName('🔌')).toBe(false);
+    expect(isMaterialIconName('Home')).toBe(false);
+    expect(moduleIconView('Électronique', 'memory')).toEqual({ kind: 'material', name: 'memory' });
+    expect(moduleIconView('Électronique', '🔌').kind).toBe('svg');
+    expect(moduleIconView('Cuisine', '🍳')).toEqual({ kind: 'emoji', text: '🍳' });
+  });
+
   it('formate les échéances', () => {
     expect(dueInfo('2026-12-24', '2026-12-01')).toEqual({ label: '24/12', late: false });
     expect(dueInfo('2026-11-20', '2026-12-01')).toEqual({ label: '20/11', late: true });
@@ -82,7 +91,11 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     http.expectOne('/api/me').flush({ ok: true, version: '2.0.0' });
     await fixture.whenStable();
-    http.expectOne('/api/modules').flush([mod(), mod({ id: 2, name: 'Cuisine', icon: '🍳', open_count: 0 })]);
+    http.expectOne('/api/modules').flush([
+      mod(),
+      mod({ id: 2, name: 'Cuisine', icon: '🍳', open_count: 0 }),
+      mod({ id: 3, name: 'Bricolage', icon: 'construction', open_count: 0 }),
+    ]);
     http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([task()]);
     http.match((r) => r.url === '/api/modules' && r.params.get('archived') === '1').forEach((r) => r.flush([]));
     await new Promise((r) => setTimeout(r));
@@ -90,7 +103,8 @@ describe('App', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const panels = el.querySelectorAll('app-module-panel');
-    expect(panels.length).toBe(2);
+    expect(panels.length).toBe(3);
+    expect(panels[2].querySelector('.icon-material')?.textContent).toContain('construction');
     expect(panels[0].querySelector('.mod-id')?.textContent).toContain('MOD.01');
     expect(panels[0].querySelector('svg.icon')).toBeTruthy();
     expect(panels[0].textContent).toContain('Mesurer les câbles');

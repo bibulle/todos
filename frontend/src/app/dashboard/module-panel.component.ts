@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { DueDatePipe } from '../due-date.pipe';
-import { moduleDescription, moduleIcon } from '../icons';
+import { moduleDescription, moduleIconView } from '../icons';
 import type { Module, Task } from '../models';
 import { StoreService } from '../store.service';
 
@@ -19,10 +19,16 @@ import { StoreService } from '../store.service';
     </div>
 
     <button type="button" class="panel-title" (click)="edit.emit(module())" title="Modifier le module">
-      @if (svg(); as s) {
-        <svg class="icon" viewBox="0 0 48 48" [innerHTML]="s"></svg>
-      } @else {
-        <span class="icon icon-emoji">{{ module().icon }}</span>
+      @switch (iconView().kind) {
+        @case ('material') {
+          <span class="icon icon-material" aria-hidden="true">{{ $any(iconView()).name }}</span>
+        }
+        @case ('svg') {
+          <svg class="icon" viewBox="0 0 48 48" [innerHTML]="svg()"></svg>
+        }
+        @default {
+          <span class="icon icon-emoji">{{ $any(iconView()).text }}</span>
+        }
       }
       <h2>{{ module().name }}</h2>
     </button>
@@ -84,9 +90,11 @@ export class ModulePanelComponent {
   protected readonly desc = computed(() => moduleDescription(this.module().name, this.module().description));
   protected readonly open = computed(() => this.store.openByModule()[this.module().id] ?? []);
   protected readonly done = computed(() => this.store.doneTasks()[this.module().id] ?? []);
+  protected readonly iconView = computed(() => moduleIconView(this.module().name, this.module().icon));
   protected readonly svg = computed(() => {
-    const s = moduleIcon(this.module().name);
-    return s ? this.sanitizer.bypassSecurityTrustHtml(s) : null; // tracés statiques, définis dans icons.ts
+    const v = this.iconView();
+    // tracés statiques, définis dans icons.ts (jamais issus des données)
+    return v.kind === 'svg' ? this.sanitizer.bypassSecurityTrustHtml(v.svg) : null;
   });
 
   protected async add(e: Event, input: HTMLInputElement): Promise<void> {
