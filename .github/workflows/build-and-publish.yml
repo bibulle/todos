@@ -156,6 +156,7 @@ jobs:
     name: Mark PR ready for review
     needs: [test, build-and-push]
     if: >-
+      always() &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
