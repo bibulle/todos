@@ -18,17 +18,20 @@ Voir `README.md` pour l'architecture.
 
 ## Commandes
 
-Ce projet est en Python (pas de npm) : les équivalents de `npm test` / `npm run start:api` sont :
+Monorepo npm (workspaces `backend` et `frontend`), Node ≥ 22.13 (Node 24 en CI et dans l'image) :
 
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest -q tests                      # tests (API web + MCP)
+npm ci
+npm run build                                   # build Angular (frontend/dist) + backend (backend/dist)
+npm test                                        # tests unitaires backend (vitest + supertest, API + MCP) et frontend (Angular/vitest)
+npx --workspace=frontend playwright install chromium   # une fois
+npm run test:e2e                                # e2e Playwright (lance le vrai serveur sur une base jetable)
 DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok SECRET_KEY=dev COOKIE_SECURE=false \
-  uvicorn app.main:app --port 8000              # serveur (API + PWA + MCP), doit démarrer sans erreur
+  npm run start:api                             # serveur (API + appli + MCP) sur :8000, doit démarrer sans erreur
 curl -fs http://127.0.0.1:8000/healthz          # doit répondre "ok"
 ```
 
-Le frontend (`static/`) est servi par le même serveur, sans étape de build.
+En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`ng serve` sur :4200, proxy `/api` et `/mcp` vers :8000).
 
 ## Processus de livraison
 
@@ -44,6 +47,8 @@ Le frontend (`static/`) est servi par le même serveur, sans étape de build.
 ## Repères techniques
 
 * SQLite sur NFS : ne pas activer le journal WAL (incompatible NFS) ; un seul réplica, stratégie `Recreate`.
-* Le SDK MCP est `mcp` 2.x (`MCPServer`, plus `FastMCP`) ; versions épinglées dans `requirements.txt`.
-* Les erreurs métier des outils MCP doivent être levées en `ToolError` (décorateur `friendly`) pour que le message arrive au modèle.
+* SQLite via le module natif `node:sqlite` (pas de dépendance native à compiler) ; schéma identique à l'ancienne version Python, une base existante est reprise telle quelle.
+* MCP : `@modelcontextprotocol/sdk` 1.x, transport Streamable HTTP **sans état** (un `McpServer` + un transport par requête, réponses JSON).
+* Les erreurs métier (`ValidationError`, `NotFoundError`) des outils MCP passent par `friendly()` pour revenir en `isError` avec le message lisible par le modèle.
+* Frontend : Angular (composants standalone, signaux, sans zone.js). Le look « plan technique » (grille bleue, panneaux `MOD.xx`, police Architects Daughter) reprend l'ancien dashboard Google Sites ; les polices sont auto-hébergées via `@fontsource`.
 * Secrets (`APP_PASSWORD`, `MCP_TOKEN`, `SECRET_KEY`) : jamais dans le dépôt ; ils vivent dans le secret Kubernetes `todos-secret`.

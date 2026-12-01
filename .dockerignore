@@ -1,8 +1,12 @@
 .git
 .github
-tests
-__pycache__
-*.pyc
+**/node_modules
+**/dist
+frontend/.angular
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
+backend/test
 *.db
 *.db-*
 .env

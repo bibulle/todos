@@ -29,14 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.13'
-          cache: 'pip'
-          cache-dependency-path: requirements*.txt
+          node-version: '24'
+          cache: 'npm'
 
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q tests
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
 
       - name: Server starts without error
         env:
@@ -45,9 +45,14 @@ jobs:
           MCP_TOKEN: ci
           SECRET_KEY: ci
         run: |
-          uvicorn app.main:app --port 8000 &
+          npm run start:api &
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
           echo "Le serveur n'a pas démarré" && exit 1
+
+      - name: E2E tests (Playwright)
+        run: |
+          npx --workspace=frontend playwright install --with-deps chromium
+          npm run test:e2e
 
   # ── Release (release-please) ────────────────────────────────────────────────
   release:

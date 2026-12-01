@@ -1,22 +1,40 @@
-FROM python:3.13-slim
+# ── build : appli Angular + backend TypeScript ──────────────────────────────
+FROM node:24-slim AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
+RUN npm ci --no-audit --no-fund
+COPY backend backend
+COPY frontend frontend
+COPY VERSION .
+RUN npm run build
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    DB_PATH=/data/todos.db
-
+# ── dépendances de production du backend uniquement ─────────────────────────
+FROM node:24-slim AS deps
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
+RUN npm ci --omit=dev --workspace=backend --include-workspace-root=false --no-audit --no-fund
 
-COPY app ./app
-COPY static ./static
+# ── image finale ────────────────────────────────────────────────────────────
+FROM node:24-slim
+ENV NODE_ENV=production \
+    DB_PATH=/data/todos.db \
+    PORT=8000
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=build /src/backend/dist ./dist
+COPY --from=build /src/frontend/dist/frontend/browser ./public
+COPY backend/package.json ./package.json
 COPY VERSION .
 
-RUN useradd --uid 1000 --create-home todos && mkdir -p /data && chown todos /data
-USER todos
+RUN mkdir -p /data && chown node /data
+USER node
 VOLUME /data
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')" || exit 1
+HEALTHCHECK --interval=30s --timeout=3s CMD node -e "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "dist/server.js"]

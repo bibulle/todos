@@ -8,11 +8,17 @@ avec une PWA web/mobile et un serveur MCP pour que Claude puisse lire et modifie
 
 ## Architecture
 
-Un seul conteneur Python (Starlette + uvicorn) :
+Un seul conteneur Node.js : backend Express (TypeScript) qui sert aussi l'appli Angular buildée.
+
+```
+backend/    Express 5 + node:sqlite + SDK MCP — API REST, /mcp, fichiers statiques
+frontend/   Angular — tableau de bord « plan technique » (PWA)
+```
+
 
 | Chemin       | Rôle                                         | Authentification                         |
 |--------------|----------------------------------------------|------------------------------------------|
-| `/`          | PWA statique (HTML/CSS/JS sans build)        | —                                        |
+| `/`          | Appli Angular (PWA)                          | —                                        |
 | `/api/*`     | API REST utilisée par la PWA                 | cookie de session (mot de passe)         |
 | `/mcp`       | Serveur MCP                                  | `Authorization: Bearer <MCP_TOKEN>` ou `X-API-Key` |
 | `/healthz`   | Sonde Kubernetes                             | —                                        |
@@ -35,13 +41,16 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 | `DB_PATH`             | `/data/todos.db`  | Fichier SQLite                                |
 | `SQLITE_JOURNAL_MODE` | `DELETE`          | `WAL` possible sur disque local               |
 | `COOKIE_SECURE`       | `true`            | `false` uniquement en local sans HTTPS        |
+| `PORT`                | `8000`            | Port HTTP                                     |
+| `STATIC_DIR`          | auto              | Dossier du build Angular (sinon `./public` puis `frontend/dist/frontend/browser`) |
 
 ## Développement local
 
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest -q tests
-DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok COOKIE_SECURE=false uvicorn app.main:app --reload
+npm ci
+npm run build && npm test
+DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok COOKIE_SECURE=false npm run start:api   # http://localhost:8000
+# ou, avec rechargement à chaud : npm run dev:api  +  npm run dev:web (http://localhost:4200)
 ```
 
 ## Déploiement
