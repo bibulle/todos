@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/bibulle/todos/compare/todos-v1.0.0...todos-v1.1.0) (2026-12-01)
+
+
+### Features
+
+* passage à Angular + Node.js et retour du look de l'ancien dashboard ([f9c47c9](https://github.com/bibulle/todos/commit/f9c47c9afa3e5c7d33e12553773cac4c5fdbbf4a))
+* passage à Angular + Node.js et retour du look de l'ancien dashboard ([ff67ad4](https://github.com/bibulle/todos/commit/ff67ad45cef09731c49656dbdae685a3492f07e9))
+
 ## 1.0.0 (2026-12-01)
 
 
