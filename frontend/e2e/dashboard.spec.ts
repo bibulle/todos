@@ -193,3 +193,12 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
   await page.reload();
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
 });
+
+test('rappels : le bouton « Activer les rappels » est proposé quand le serveur a des clés VAPID (#30)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  const btn = page.getByRole('button', { name: 'Activer les rappels' });
+  await expect(btn).toBeVisible();
+  await expect(btn).toHaveAttribute('title', /vers 9 h/);
+});

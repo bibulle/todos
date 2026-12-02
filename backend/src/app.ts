@@ -9,6 +9,7 @@ import type { Config } from './config.js';
 import { Db, NotFoundError, type Store, ValidationError } from './db.js';
 import { buildMcpServer } from './mcp.js';
 import { LoginLimiter } from './ratelimit.js';
+import { type PushSender, Reminders } from './reminders.js';
 
 type Handler = (req: Request, res: Response) => unknown;
 
@@ -49,10 +50,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface AppContext {
   app: express.Express;
   db: Store;
+  reminders: Reminders;
 }
 
 /** `db` : stockage déjà ouvert (voir openStore) ; à défaut, SQLite sur DB_PATH. */
-export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journalMode)): AppContext {
+export function createApp(
+  cfg: Config,
+  db: Store = new Db(cfg.dbPath, cfg.journalMode),
+  pushSender?: PushSender,
+): AppContext {
+  const reminders = new Reminders(db, cfg, pushSender);
   const auth = new Auth(cfg);
   const loginLimiter = new LoginLimiter({
     maxFailures: cfg.loginMaxFailures,
@@ -184,6 +191,41 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
       return t;
     }),
   );
+  // ── Rappels Web Push (#30) ──
+  r.get(
+    '/push/config',
+    api(() => ({ enabled: reminders.enabled, publicKey: reminders.enabled ? cfg.vapidPublicKey : null, hour: cfg.reminderHour })),
+  );
+  r.post(
+    '/push/subscribe',
+    api(async (req, res) => {
+      if (!reminders.enabled) throw new ValidationError('Rappels désactivés : clés VAPID absentes côté serveur.');
+      const b = body(req);
+      await db.savePushSubscription(b.subscription ?? b);
+      res.status(201);
+      return { ok: true };
+    }),
+  );
+  r.post(
+    '/push/unsubscribe',
+    api(async (req) => {
+      await db.deletePushSubscription(String(body(req).endpoint ?? ''));
+      return { ok: true };
+    }),
+  );
+  r.post(
+    '/push/test',
+    api(async () => {
+      if (!reminders.enabled) throw new ValidationError('Rappels désactivés : clés VAPID absentes côté serveur.');
+      const sent = await reminders.sendAll({
+        title: 'Tâches : rappels activés',
+        body: `Tu recevras chaque jour vers ${cfg.reminderHour} h les tâches en retard, du jour et du lendemain.`,
+        url: '/',
+        tag: 'todos-test',
+      });
+      return { ok: true, sent };
+    }),
+  );
   r.post(
     '/tasks/reorder',
     api((req) => {
@@ -239,7 +281,7 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
     if (!res.headersSent) res.status(500).json({ error: 'Erreur interne' });
   });
 
-  return { app, db };
+  return { app, db, reminders };
 }
 
 /** Dossier du build Angular : STATIC_DIR, sinon frontend/dist/frontend/browser, sinon ./public. */

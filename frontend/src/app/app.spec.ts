@@ -167,3 +167,24 @@ describe('App', () => {
     await done;
   });
 });
+
+describe('rappels Web Push (#30)', () => {
+  it('décode une clé VAPID base64url', async () => {
+    const { vapidKeyBytes } = await import('./push.service');
+    expect([...vapidKeyBytes('AQIDBA')]).toEqual([1, 2, 3, 4]);
+    expect([...vapidKeyBytes('-_8')]).toEqual([251, 255]);
+  });
+
+  it('reste « non pris en charge » sans Web Push, sans appeler le serveur', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const { PushService } = await import('./push.service');
+    const push = TestBed.inject(PushService);
+    const http = TestBed.inject(HttpTestingController);
+    const saved = (window as { PushManager?: unknown }).PushManager;
+    delete (window as { PushManager?: unknown }).PushManager;
+    await push.init();
+    if (saved) (window as { PushManager?: unknown }).PushManager = saved;
+    expect(push.state()).toBe('unsupported');
+    http.verify();
+  });
+});
