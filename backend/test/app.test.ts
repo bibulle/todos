@@ -256,6 +256,23 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       await agent.delete(`/api/tasks/${t.id}`);
     });
 
+    it('booléens stricts pour done et archived (#21)', async () => {
+      const elec = (await agent.get('/api/modules')).body.find((m: { name: string }) => m.name === 'Électronique');
+      const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'Booléen' })).body;
+      const bad = await agent.patch(`/api/tasks/${t.id}`).send({ done: 'peut-être' });
+      expect(bad.status).toBe(400);
+      expect(bad.body.error).toContain('true ou false');
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ done: 'false' })).body.done).toBe(false); // plus d'inversion
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ done: 'true' })).body.done).toBe(true);
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ done: 0 })).body.done).toBe(false);
+      const m = (await agent.post('/api/modules').send({ name: 'Booléens' })).body;
+      expect((await agent.patch(`/api/modules/${m.id}`).send({ archived: 'false' })).body.archived).toBe(false);
+      expect((await agent.patch(`/api/modules/${m.id}`).send({ archived: 'non' })).status).toBe(400);
+      expect((await agent.patch(`/api/modules/${m.id}`).send({ archived: true })).body.archived).toBe(true);
+      await agent.delete(`/api/modules/${m.id}`);
+      await agent.delete(`/api/tasks/${t.id}`);
+    });
+
     it('update_task moves and reopen_task reopens', async () => {
       const t = JSON.parse((await call('add_task', { module: 'electronique', title: 'Tester' })).content[0].text);
       await call('update_module', { module: 'Bricolage', archived: false });
