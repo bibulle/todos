@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { DomSanitizer } from '@angular/platform-browser';
 import { DueDatePipe } from '../due-date.pipe';
 import { moduleDescription, moduleIconView } from '../icons';
@@ -8,11 +9,11 @@ import { StoreService } from '../store.service';
 /** Un panneau « MOD.xx » de l'ancien dashboard, rendu interactif. */
 @Component({
   selector: 'app-module-panel',
-  imports: [DueDatePipe],
+  imports: [DueDatePipe, CdkDropList, CdkDrag, CdkDragHandle],
   host: { class: 'panel', '[attr.data-module]': 'module().name' },
   template: `
     <div class="panel-head">
-      <span class="mod-id">{{ modId() }}</span>
+      <span class="mod-id module-handle" cdkDragHandle title="Glisser pour déplacer le module">{{ modId() }}</span>
       <span class="status" [class.idle]="!module().open_count">
         <span class="led"></span>{{ module().open_count }} ouverte{{ module().open_count > 1 ? 's' : '' }}
       </span>
@@ -37,8 +38,12 @@ import { StoreService } from '../store.service';
     }
 
     <div class="task-list">
-      @for (t of open(); track t.id) {
-        <div class="task-item">
+      <div class="drop-list" cdkDropList [cdkDropListData]="open()" (cdkDropListDropped)="drop($event)" [cdkDropListDisabled]="open().length < 2">
+        @for (t of open(); track t.id) {
+        <div class="task-item" cdkDrag [cdkDragData]="t" [cdkDragStartDelay]="{ touch: 250, mouse: 0 }" cdkDragLockAxis="y" cdkDragBoundary=".task-list">
+          @if (open().length > 1) {
+            <span class="drag-handle" cdkDragHandle [attr.aria-label]="'Déplacer ' + t.title" title="Glisser pour déplacer">⋮⋮</span>
+          }
           <button type="button" class="task-check" (click)="store.setDone(t, true)" [attr.aria-label]="'Terminer ' + t.title"></button>
           <button type="button" class="task-text" (click)="openTask.emit(t)">{{ t.title }}</button>
           @if (t.checklist.length) {
@@ -64,9 +69,10 @@ import { StoreService } from '../store.service';
             <span class="task-notes" title="A des notes">¶</span>
           }
         </div>
-      } @empty {
-        <div class="note-empty">Aucune tâche ouverte</div>
-      }
+        } @empty {
+          <div class="note-empty">Aucune tâche ouverte</div>
+        }
+      </div>
 
       @if (showDone()) {
         @for (t of done(); track t.id) {
@@ -114,6 +120,13 @@ export class ModulePanelComponent {
     // tracés statiques, définis dans icons.ts (jamais issus des données)
     return v.kind === 'svg' ? this.sanitizer.bypassSecurityTrustHtml(v.svg) : null;
   });
+
+  protected drop(e: CdkDragDrop<Task[]>): void {
+    if (e.previousIndex === e.currentIndex) return;
+    const ids = this.open().map((t) => t.id);
+    moveItemInArray(ids, e.previousIndex, e.currentIndex);
+    void this.store.reorderTasks(this.module().id, ids);
+  }
 
   protected stepsDone(t: Task): number {
     return t.checklist.filter((c) => c.done).length;

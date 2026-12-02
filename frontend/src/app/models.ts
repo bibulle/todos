@@ -24,6 +24,7 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  position: number;
   checklist: ChecklistItem[];
   pinned: boolean;
   created_at: string;

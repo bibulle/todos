@@ -159,6 +159,49 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       expect(mods.map((m: { name: string }) => m.name)).not.toContain('Bricolage');
     });
 
+    it('réordonnancement par l’API (#24)', async () => {
+      const mods = (await agent.get('/api/modules')).body;
+      const elec = mods.find((m: { name: string }) => m.name === 'Électronique');
+      const t1 = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'premier' })).body;
+      const t2 = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'second' })).body;
+      const res = await agent.post('/api/tasks/reorder').send({ module_id: elec.id, ids: [t2.id, t1.id] });
+      expect(res.status).toBe(200);
+      const open = (await agent.get(`/api/tasks?module_id=${elec.id}`)).body.map((t: { id: number }) => t.id);
+      expect(open.indexOf(t2.id)).toBeLessThan(open.indexOf(t1.id));
+      expect((await agent.post('/api/tasks/reorder').send({ module_id: elec.id, ids: 'x' })).status).toBe(400);
+      const ids = mods.map((m: { id: number }) => m.id).reverse();
+      expect((await agent.post('/api/modules/reorder').send({ ids })).status).toBe(200);
+      expect((await agent.get('/api/modules')).body.map((m: { id: number }) => m.id)).toEqual(ids);
+      await agent.delete(`/api/tasks/${t1.id}`);
+      await agent.delete(`/api/tasks/${t2.id}`);
+    });
+
+    it('move_task et reorder_modules par le MCP (#24)', async () => {
+      const ids = async () => (await call('list_tasks', { module: 'Bricolage' })).structuredContent.result.map((t: { id: number }) => t.id);
+      const mk = async (title: string) => JSON.parse((await call('add_task', { module: 'Bricolage', title })).content[0].text).id as number;
+      const a = await mk('m-un');
+      const b = await mk('m-deux');
+      const c = await mk('m-trois');
+      const start = await ids();
+      const moved = (await call('move_task', { task_id: c, position: 1 })).structuredContent.result;
+      expect(moved[0].id).toBe(c);
+      expect(await ids()).toEqual([c, ...start.filter((id: number) => id !== c)]);
+      await call('move_task', { task_id: c, position: 999 });
+      expect((await ids()).at(-1)).toBe(c);
+      await call('complete_task', { task_id: a });
+      const err = await call('move_task', { task_id: a, position: 1 });
+      expect(err.isError).toBe(true);
+      expect(err.content[0].text).toContain('ouvertes');
+
+      const before = (await call('list_modules')).structuredContent.result.map((m: { name: string }) => m.name);
+      const last = before.at(-1);
+      const after = (await call('reorder_modules', { modules: [last] })).structuredContent.result.map((m: { name: string }) => m.name);
+      expect(after).toEqual([last, ...before.slice(0, -1)]);
+      expect((await call('reorder_modules', { modules: ['Inconnu'] })).isError).toBe(true);
+      await call('reorder_modules', { modules: before });
+      for (const id of [a, b, c]) await call('delete_task', { task_id: id });
+    });
+
     it('checklist par l’API et par le MCP (#23)', async () => {
       const elec = (await agent.get('/api/modules')).body.find((m: { name: string }) => m.name === 'Électronique');
       const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'Tableau électrique' })).body;
@@ -264,6 +307,32 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       expect((await mem.listModules()).find((x) => x.id === m.id)).toMatchObject({ open_count: 1, done_count: 2 });
     });
 
+    it('réordonne les tâches d’un module et les modules (#24)', async () => {
+      const m = await mem.createModule('Ordre');
+      const other = await mem.createModule('Autre ordre');
+      const a = await mem.createTask(m.id, 'a', '', '2030-01-01');
+      const b = await mem.createTask(m.id, 'b');
+      const c = await mem.createTask(m.id, 'c');
+      const ids = async () => (await mem.listTasks(m.id)).map((t) => t.id);
+      expect(await ids()).toEqual([a.id, b.id, c.id]); // sans ordre manuel : échéance puis création
+      const r = await mem.reorderTasks(m.id, [c.id, a.id, b.id]);
+      expect(r.map((t) => t.id)).toEqual([c.id, a.id, b.id]);
+      expect(r.map((t) => t.position)).toEqual([1, 2, 3]);
+      const d = await mem.createTask(m.id, 'd'); // pas encore placée : en tête
+      expect(await ids()).toEqual([d.id, c.id, a.id, b.id]);
+      const x = await mem.createTask(other.id, 'x');
+      await expect(async () => mem.reorderTasks(m.id, [x.id])).rejects.toThrow("n'appartient pas");
+      await expect(async () => mem.reorderTasks(m.id, [a.id, a.id])).rejects.toThrow('doublons');
+      await expect(async () => mem.reorderTasks(m.id, [])).rejects.toThrow('non vide');
+
+      const before = (await mem.listModules()).map((x) => x.id);
+      const wanted = [...before].reverse();
+      expect((await mem.reorderModules(wanted)).filter((x) => !x.archived).map((x) => x.id)).toEqual(wanted);
+      expect((await mem.listModules()).map((x) => x.id)).toEqual(wanted);
+      await expect(async () => mem.reorderModules([99999])).rejects.toThrow('introuvable');
+      await mem.reorderModules(before);
+    });
+
     it('enregistre, remplace et valide la checklist (#23)', async () => {
       const m = await mem.createModule('Étapes');
       const t = await mem.createTask(m.id, 'Barrière');
@@ -309,6 +378,16 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       await expect(async () => mem.updateTask(b.id, { pinned: 'peut-être' as unknown as boolean })).rejects.toThrow('true ou false');
     });
 
+    it('les tâches épinglées restent en tête, l’ordre manuel s’applique ensuite (#24 + #25)', async () => {
+      const m = await mem.createModule('Épingle et ordre');
+      const a = await mem.createTask(m.id, 'a');
+      const b = await mem.createTask(m.id, 'b');
+      const c = await mem.createTask(m.id, 'c');
+      await mem.updateTask(c.id, { pinned: true });
+      await mem.reorderTasks(m.id, [b.id, a.id, c.id]);
+      expect((await mem.listTasks(m.id)).map((t) => t.id)).toEqual([c.id, b.id, a.id]);
+    });
+
     it('deleting a module deletes its tasks', async () => {
       const m = await mem.createModule('Éphémère');
       const t = await mem.createTask(m.id, 'à disparaître');
@@ -339,6 +418,13 @@ describe('migration SQLite', () => {
     const db = new Db(oldDb('ancienne.db'));
     expect(db.getTask(1)).toMatchObject({ title: 'ancienne tâche', pinned: false });
     expect(db.updateTask(1, { pinned: true }).pinned).toBe(true);
+    db.close();
+  });
+
+  it('ajoute la colonne position à une base créée avant le glisser-déposer', () => {
+    const db = new Db(oldDb('avant-position.db'));
+    expect(db.getTask(1).position).toBe(0);
+    expect(db.reorderTasks(1, [1])[0].position).toBe(1);
     db.close();
   });
 

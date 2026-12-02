@@ -342,6 +342,60 @@ button {
 .task-item.done .task-text {
   text-decoration: line-through;
 }
+.drop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.drag-handle {
+  cursor: grab;
+  color: var(--paper-dim);
+  opacity: 0.35;
+  font-size: 0.8rem;
+  letter-spacing: -2px;
+  padding: 0 2px;
+  user-select: none;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.task-item:hover .drag-handle {
+  opacity: 1;
+}
+@media (hover: none) {
+  .drag-handle {
+    opacity: 0.7;
+  }
+}
+.module-handle {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+/* glisser-déposer (Angular CDK) */
+.cdk-drag-preview {
+  box-sizing: border-box;
+  background: var(--blue-panel);
+  border: 1px solid var(--copper-bright);
+  border-radius: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: var(--paper);
+  font-family: var(--sans);
+}
+.cdk-drag-placeholder {
+  opacity: 0.25;
+}
+.cdk-drag-animating,
+.drop-list.cdk-drop-list-dragging .task-item:not(.cdk-drag-placeholder),
+.grid.cdk-drop-list-dragging app-module-panel:not(.cdk-drag-placeholder) {
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating,
+  .drop-list.cdk-drop-list-dragging .task-item,
+  .grid.cdk-drop-list-dragging app-module-panel {
+    transition: none;
+  }
+}
 .task-check {
   width: 18px;
   height: 18px;

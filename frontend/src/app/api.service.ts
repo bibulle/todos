@@ -53,6 +53,13 @@ export class ApiService {
     return this.run(this.http.delete<Module>(`/api/modules/${id}`));
   }
 
+  reorderTasks(moduleId: number, ids: number[]) {
+    return this.run(this.http.post<Task[]>('/api/tasks/reorder', { module_id: moduleId, ids }));
+  }
+  reorderModules(ids: number[]) {
+    return this.run(this.http.post<Module[]>('/api/modules/reorder', { ids }));
+  }
+
   tasks(opts: { moduleId?: number; status?: 'open' | 'done' | 'all'; q?: string; limit?: number } = {}) {
     let params = new HttpParams().set('status', opts.status ?? 'open');
     if (opts.moduleId != null) params = params.set('module_id', opts.moduleId);

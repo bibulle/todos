@@ -12,6 +12,7 @@ Bricolage, Home Assistant…).
 - Pour retrouver une tâche à partir d'une description, utiliser list_tasks avec query.
 - « Qu'est-ce qui est en retard / à faire cette semaine ? » → list_tasks avec due_before (date du jour, ou dans 7 jours).
 - Ne créer un module que si l'utilisateur le demande explicitement.
+- « Mets X en premier / avant Y » → move_task ; « affiche Cabane en premier » → reorder_modules.
 - Une tâche peut avoir une checklist d'étapes : add_checklist_items pour en ajouter, check_checklist_item pour cocher une étape (« j'ai posé les poteaux »).
 `;
 
@@ -142,6 +143,26 @@ export function buildMcpServer(db: Store, version: string): McpServer {
   );
 
   mcp.registerTool(
+    'move_task',
+    {
+      description:
+        "Déplace une tâche ouverte dans l'ordre de son module (comme le glisser-déposer) : position 1 = en tête. Les autres tâches gardent leur ordre relatif.",
+      inputSchema: {
+        task_id: taskId,
+        position: z.number().int().min(1).describe('Nouvelle place, 1 = première ; au-delà du nombre de tâches = dernière'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    friendly(async ({ task_id, position }) => {
+      const t = await db.getTask(task_id);
+      if (t.done) throw new ValidationError('Seules les tâches ouvertes peuvent être déplacées.');
+      const ids = (await db.listTasks(t.module_id, 'open', null, 2000)).map((x) => x.id).filter((id) => id !== t.id);
+      ids.splice(Math.min(position - 1, ids.length), 0, t.id);
+      return (await db.reorderTasks(t.module_id, ids)).map(slimTask);
+    }),
+  );
+
+  mcp.registerTool(
     'add_checklist_items',
     {
       description: "Ajoute des étapes (sous-tâches à cocher) à la fin de la checklist d'une tâche.",
@@ -153,6 +174,27 @@ export function buildMcpServer(db: Store, version: string): McpServer {
     friendly(async ({ task_id, items }) => {
       const t = await db.getTask(task_id);
       return slimTask(await db.updateTask(task_id, { checklist: [...t.checklist, ...items.map((text) => ({ text, done: false }))] }));
+    }),
+  );
+
+  mcp.registerTool(
+    'reorder_modules',
+    {
+      description:
+        "Change l'ordre d'affichage des modules. Donne les modules (noms ou ids) dans l'ordre voulu ; ceux non cités restent après, dans leur ordre actuel.",
+      inputSchema: {
+        modules: z.array(z.string()).min(1).describe('Modules dans le nouvel ordre, ex. ["Cabane", "Électronique"]'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    friendly(async ({ modules }) => {
+      const first: number[] = [];
+      for (const ref of modules) {
+        const id = (await db.findModule(ref)).id;
+        if (!first.includes(id)) first.push(id);
+      }
+      const rest = (await db.listModules(true)).map((m) => m.id).filter((id) => !first.includes(id));
+      return (await db.reorderModules([...first, ...rest])).filter((m) => !m.archived).map(slimModule);
     }),
   );
 

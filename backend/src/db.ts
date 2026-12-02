@@ -63,6 +63,8 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** Ordre manuel dans le module (glisser-déposer) ; 0 = pas encore placée (avant les tâches placées) */
+  position: number;
   /** Sous-tâches / étapes à cocher */
   checklist: ChecklistItem[];
   /** Épinglée : affichée en tête de son module */
@@ -141,6 +143,15 @@ export function toBool(value: unknown, field: string): boolean {
   throw new ValidationError(`Le champ « ${field} » doit valoir true ou false.`);
 }
 
+/** Liste d'ids d'un réordonnancement : entiers distincts, au moins un. */
+export function cleanIds(value: unknown): number[] {
+  if (!Array.isArray(value) || !value.length) throw new ValidationError('« ids » doit être une liste non vide d’identifiants.');
+  const ids = value.map(Number);
+  if (ids.some((n) => !Number.isInteger(n))) throw new ValidationError('« ids » ne doit contenir que des identifiants.');
+  if (new Set(ids).size !== ids.length) throw new ValidationError('« ids » contient des doublons.');
+  return ids;
+}
+
 /** Horodatage ISO 8601 UTC à la seconde, au même format que la version Python. */
 export function now(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
@@ -212,6 +223,10 @@ export interface Store {
   createTask(moduleId: number, title: unknown, notes?: unknown, dueDate?: unknown): Awaitable<Task>;
   updateTask(id: number, fields: TaskFields): Awaitable<Task>;
   deleteTask(id: number): Awaitable<Task>;
+  /** Range les tâches `ids` du module dans cet ordre (positions 1..n). */
+  reorderTasks(moduleId: number, ids: unknown): Awaitable<Task[]>;
+  /** Range les modules `ids` dans cet ordre (positions 1..n). */
+  reorderModules(ids: unknown): Awaitable<Module[]>;
   ping(): Awaitable<void>;
   close(): Awaitable<void>;
 }
@@ -235,6 +250,7 @@ export class Db implements Store {
   /** Colonnes ajoutées après coup : ajoutées aux bases existantes au démarrage. */
   private migrate(): void {
     const cols = (this.sql.prepare('PRAGMA table_info(tasks)').all() as Row[]).map((c) => String(c.name));
+    if (!cols.includes('position')) this.sql.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
     if (!cols.includes('checklist')) this.sql.exec("ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]'");
     if (!cols.includes('pinned')) this.sql.exec('ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
   }
@@ -381,7 +397,7 @@ export class Db implements Store {
     sql +=
       status === 'done'
         ? ' ORDER BY t.done_at DESC'
-        : ' ORDER BY t.done, t.pinned DESC, (t.due_date IS NULL), t.due_date, t.created_at';
+        : ' ORDER BY t.done, t.pinned DESC, t.position, (t.due_date IS NULL), t.due_date, t.created_at';
     sql += ' LIMIT ?';
     const lim = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 500;
     params.push(Math.max(1, Math.min(lim, 2000)));
@@ -422,6 +438,31 @@ export class Db implements Store {
       this.applyUpdate('tasks', id, u);
     }
     return this.getTask(id);
+  }
+
+  reorderTasks(moduleId: number, ids: unknown): Task[] {
+    this.getModule(moduleId);
+    const list = cleanIds(ids);
+    const owned = new Set(
+      (this.sql.prepare('SELECT id FROM tasks WHERE module_id = ?').all(moduleId) as Row[]).map((r) => Number(r.id)),
+    );
+    const foreign = list.find((id) => !owned.has(id));
+    if (foreign !== undefined) throw new ValidationError(`La tâche ${foreign} n'appartient pas à ce module.`);
+    this.tx(() => {
+      const st = this.sql.prepare('UPDATE tasks SET position = ? WHERE id = ?');
+      list.forEach((id, i) => st.run(i + 1, id));
+    });
+    return this.listTasks(moduleId, 'open', null, 2000);
+  }
+
+  reorderModules(ids: unknown): Module[] {
+    const list = cleanIds(ids);
+    for (const id of list) this.getModule(id);
+    this.tx(() => {
+      const st = this.sql.prepare('UPDATE modules SET position = ? WHERE id = ?');
+      list.forEach((id, i) => st.run(i + 1, id));
+    });
+    return this.listModules(true);
   }
 
   deleteTask(id: number): Task {

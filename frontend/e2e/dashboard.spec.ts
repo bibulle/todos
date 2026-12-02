@@ -141,3 +141,55 @@ test('checklist : ajouter des étapes, en cocher une, voir l’avancement (#23)'
   await expect(page.getByRole('checkbox', { name: 'Étape faite : Poteaux' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Étape faite : Grillage' })).not.toBeChecked();
 });
+
+/** Glisser `from` sur `to` à la souris, par petits pas (le CDK suit le mouvement du pointeur). */
+async function drag(page: import('@playwright/test').Page, from: import('@playwright/test').Locator, to: import('@playwright/test').Locator) {
+  await to.scrollIntoViewIfNeeded(); // la souris ne peut agir que sur la partie visible de la page
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 5, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 2, { steps: 15 });
+  await page.mouse.up();
+}
+
+test('glisser-déposer : réordonner les tâches d’un panneau et les modules (#24)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  for (const name of ['Ordre A', 'Ordre B']) {
+    await page.getByRole('button', { name: 'Nouveau module' }).click();
+    await page.locator('dialog input[name=name]').fill(name);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.locator(`app-module-panel[data-module="${name}"]`)).toBeVisible();
+  }
+  const panel = page.locator('app-module-panel[data-module="Ordre A"]');
+  for (const t of ['un', 'deux', 'trois']) {
+    await panel.getByPlaceholder('Nouvelle tâche…').fill(t);
+    await panel.getByRole('button', { name: 'Ajouter' }).click();
+    await expect(panel.getByText(t, { exact: true })).toBeVisible();
+  }
+  await expect(panel.locator('.task-text')).toHaveText(['un', 'deux', 'trois']);
+
+  await drag(page, panel.getByLabel('Déplacer trois'), panel.getByLabel('Déplacer un'));
+  await expect(panel.locator('.task-text')).toHaveText(['trois', 'un', 'deux']);
+  await page.reload();
+  await expect(page.locator('app-module-panel[data-module="Ordre A"] .task-text')).toHaveText(['trois', 'un', 'deux']);
+
+  // Modules : B avant A
+  const names = () => page.locator('app-module-panel h2').allTextContents();
+  const before = await names();
+  const ia = before.indexOf('Ordre A');
+  const ib = before.indexOf('Ordre B');
+  expect(ib).toBe(ia + 1);
+  await drag(
+    page,
+    page.locator('app-module-panel[data-module="Ordre B"] .module-handle'),
+    page.locator('app-module-panel[data-module="Ordre A"] .module-handle'),
+  );
+  await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
+  await page.reload();
+  await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
+});

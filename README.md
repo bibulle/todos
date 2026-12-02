@@ -28,7 +28,8 @@ Données : SQLite dans `/data/todos.db` (volume NFS). Le journal WAL est désact
 ## Outils MCP
 
 `list_modules`, `list_tasks` (filtre module / statut / recherche), `add_task`, `update_task`,
-`complete_task`, `reopen_task`, `delete_task`, `create_module`, `update_module` (renommer, archiver).
+`complete_task`, `reopen_task`, `delete_task`, `create_module`, `update_module` (renommer, archiver),
+`move_task` (place d'une tâche dans son module, 1 = en tête), `reorder_modules` (ordre d'affichage des modules).
 Un module se désigne par son nom (casse et accents ignorés) ou son id.
 
 ## Variables d'environnement
