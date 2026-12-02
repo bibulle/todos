@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/bibulle/todos/compare/todos-v1.2.1...todos-v1.3.0) (2026-12-02)
+
+
+### Features
+
+* stockage MongoDB optionnel (MONGO_URL), SQLite par défaut ([c5691b1](https://github.com/bibulle/todos/commit/c5691b1031c0c9137ed30d9a9507f449419bb590))
+* stockage MongoDB optionnel (MONGO_URL), SQLite par défaut ([9101d53](https://github.com/bibulle/todos/commit/9101d534b0b36334b3d0c72829992e06e458021d)), closes [#7](https://github.com/bibulle/todos/issues/7)
+
 ## [1.2.1](https://github.com/bibulle/todos/compare/todos-v1.2.0...todos-v1.2.1) (2026-12-01)
 
 
