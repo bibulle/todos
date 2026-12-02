@@ -53,8 +53,13 @@ export class PushService {
     this.hour.set(this.config.hour);
     if (!this.config.enabled || !this.config.publicKey) return this.state.set('disabled');
     if (Notification.permission === 'denied') return this.state.set('denied');
-    const reg = await this.registration();
-    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    let sub: PushSubscription | null = null;
+    try {
+      const reg = await this.registration();
+      sub = reg ? await reg.pushManager.getSubscription() : null;
+    } catch {
+      return this.state.set('unsupported'); // service worker ou push indisponible malgré l'API
+    }
     if (sub) {
       // ré-enregistre (base neuve, clés changées…) : sans effet si déjà connu du serveur
       void firstValueFrom(this.http.post('/api/push/subscribe', { subscription: sub.toJSON() })).catch(() => {});

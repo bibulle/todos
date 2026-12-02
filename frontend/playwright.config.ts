@@ -28,8 +28,8 @@ export default defineConfig({
       MCP_TOKEN: 'tok',
       SECRET_KEY: 'e2e',
       COOKIE_SECURE: 'false',
-      // rappels Web Push (#30) : clés factices, seul l'affichage du bouton est testé
-      VAPID_PUBLIC_KEY: 'BE2E-cle-publique-factice',
+      // rappels Web Push (#30) : clé publique valide, clé privée factice (l'envoi réel échoue, sans conséquence)
+      VAPID_PUBLIC_KEY: 'BMFW2RPNyoC8ZWig7g45nJnrRoa5dWu6_ivfUrVbh0Vg4zs9i_85nJAecvbGYaKUVmgJ6TSIxbLrAPlz9SxSiBg',
       VAPID_PRIVATE_KEY: 'e2e-cle-privee-factice',
       REMINDER_HOUR: '9',
       STATIC_DIR: 'dist/frontend/browser',

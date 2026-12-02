@@ -194,24 +194,53 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
 });
 
-test('rappels : le bouton « Activer les rappels » est proposé quand le serveur a des clés VAPID (#30)', async ({ page }) => {
-  // certains Chromium headless refusent les notifications par défaut (l'appli afficherait « Notifications bloquées »)
-  await page.context().grantPermissions(['notifications']);
+test('rappels : activer puis désactiver sur cet appareil quand le serveur a des clés VAPID (#30)', async ({ page }) => {
+  // API Web Push simulée : le comportement réel dépend du navigateur (service worker en https seulement,
+  // Chromium headless sans service de push…) ; on teste ici la logique de l'appli et le serveur.
+  await page.addInitScript(() => {
+    let current: { endpoint: string; toJSON(): object; unsubscribe(): Promise<boolean> } | null = null;
+    const pushManager = {
+      getSubscription: async () => current,
+      subscribe: async () => {
+        current = {
+          endpoint: 'https://push.example.com/e2e',
+          toJSON: () => ({ endpoint: 'https://push.example.com/e2e', keys: { p256dh: 'p256dh-e2e', auth: 'auth-e2e' } }),
+          unsubscribe: async () => ((current = null), true),
+        };
+        return current;
+      },
+    };
+    const reg = { pushManager };
+    Object.defineProperty(window, 'PushManager', { value: function PushManager() {}, configurable: true });
+    Object.defineProperty(window, 'Notification', {
+      value: Object.assign(function Notification() {}, { permission: 'default', requestPermission: async () => 'granted' }),
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: async () => (current ? reg : undefined), register: async () => reg, ready: Promise.resolve(reg) },
+      configurable: true,
+    });
+  });
   await page.goto('/');
   await page.getByPlaceholder('Mot de passe').fill('pw');
   await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
-  // le serveur annonce les rappels
-  const cfg = await page.evaluate(() => fetch('/api/push/config').then((r) => r.json()));
-  expect(cfg).toEqual({ enabled: true, publicKey: 'BE2E-cle-publique-factice', hour: 9 });
-  const btn = page.getByRole('button', { name: 'Activer les rappels' });
-  // le bouton n'est proposé que si le navigateur gère Web Push (absent de certains Chromium headless, dont celui de la CI)
-  const supported = await page.evaluate(() => window.isSecureContext && 'PushManager' in window && 'Notification' in window);
-  if (supported) {
-    await expect(btn).toBeVisible();
-    await expect(btn).toHaveAttribute('title', /vers 9 h/);
-  } else {
-    await expect(page.locator('footer')).toContainText('Se déconnecter');
-    await expect(btn).toHaveCount(0);
-  }
+  const on = page.getByRole('button', { name: 'Activer les rappels' });
+  await expect(on).toBeVisible();
+  await expect(on).toHaveAttribute('title', /vers 9 h/);
+
+  await on.click();
+  const off = page.getByRole('button', { name: 'Rappels activés (désactiver)' });
+  await expect(off).toBeVisible();
+  // l'abonnement est enregistré côté serveur : le réenvoyer est accepté (mise à jour)
+  const again = await page.evaluate(() =>
+    fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: { endpoint: 'https://push.example.com/e2e', keys: { p256dh: 'p256dh-e2e', auth: 'auth-e2e' } } }),
+    }).then((r) => r.status),
+  );
+  expect(again).toBe(201);
+
+  await off.click();
+  await expect(on).toBeVisible();
 });
