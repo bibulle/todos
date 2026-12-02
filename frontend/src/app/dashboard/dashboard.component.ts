@@ -181,9 +181,17 @@ export class DashboardComponent {
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    const timer = setInterval(() => void this.store.refresh(), REFRESH_MS);
+    const timer = setInterval(() => {
+      void this.store.refresh();
+      void this.store.checkVersion();
+    }, REFRESH_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void this.store.refresh();
+      if (document.visibilityState === 'visible') {
+        void this.store.refresh();
+        void this.store.checkVersion();
+      } else if (this.store.newVersion()) {
+        this.store.updateNow(); // l'utilisateur a quitté l'onglet : on en profite pour passer à la nouvelle version
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     inject(DestroyRef).onDestroy(() => {

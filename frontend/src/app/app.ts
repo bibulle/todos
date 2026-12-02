@@ -18,6 +18,12 @@ import { StoreService } from './store.service';
         <div class="sheet"><p class="loading">Chargement…</p></div>
       }
     }
+    @if (store.newVersion(); as v) {
+      <div class="update-banner" role="status">
+        <span>Nouvelle version <b>{{ v }}</b> disponible</span>
+        <button type="button" class="btn btn-primary" (click)="store.updateNow()">Mettre à jour</button>
+      </div>
+    }
     @if (store.toast(); as t) {
       <div class="toast" role="status">
         <span>{{ t.message }}</span>

@@ -218,6 +218,26 @@ test('les notes sont affichées en Markdown à la réouverture (#28)', async ({ 
   await expect(page.locator('dialog textarea[name=notes]')).toHaveValue(/\*\*Section\*\*/);
 });
 
+test('nouvelle version déployée : bandeau puis rechargement (#43)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+  await expect(page.locator('.update-banner')).toHaveCount(0);
+
+  // Le serveur annonce désormais une autre version.
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, version: '99.0.0' } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.update-banner')).toContainText('99.0.0');
+
+  await page.unroute('**/api/me');
+  const reload = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Mettre à jour' }).click();
+  await reload;
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+  await expect(page.locator('.update-banner')).toHaveCount(0);
+});
+
 test('rappels : activer puis désactiver sur cet appareil quand le serveur a des clés VAPID (#30)', async ({ page }) => {
   // API Web Push simulée : le comportement réel dépend du navigateur (service worker en https seulement,
   // Chromium headless sans service de push…) ; on teste ici la logique de l'appli et le serveur.
