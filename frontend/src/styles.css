@@ -767,6 +767,26 @@ footer {
   color: var(--paper-dim);
   text-align: center;
 }
+.update-banner {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--blue-deep);
+  border: 1.5px solid var(--led);
+  border-radius: 4px;
+  padding: 8px 10px 8px 14px;
+  font-size: 0.82rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  max-width: calc(100vw - 24px);
+}
+.update-banner .btn {
+  padding: 6px 10px;
+}
 .toast {
   position: fixed;
   left: 50%;
