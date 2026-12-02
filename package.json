@@ -12,7 +12,8 @@
     "test:e2e": "npm run test:e2e --workspace=frontend",
     "start:api": "npm run start --workspace=backend",
     "dev:api": "npm run dev --workspace=backend",
-    "dev:web": "npm run start --workspace=frontend"
+    "dev:web": "npm run start --workspace=frontend",
+    "test:coverage": "npm run test:coverage --workspace=backend && npm run test:coverage --workspace=frontend"
   },
   "engines": {
     "node": ">=22.13"

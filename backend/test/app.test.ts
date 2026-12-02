@@ -388,6 +388,15 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       expect((await mem.listTasks(m.id)).map((t) => t.id)).toEqual([c.id, b.id, a.id]);
     });
 
+    it('refuse un renommage en doublon et une position non entière (#22)', async () => {
+      const a = await mem.createModule('Doublon A');
+      await mem.createModule('Doublon B');
+      await expect(async () => mem.updateModule(a.id, { name: 'doublon b' })).rejects.toThrow('existe déjà');
+      expect((await mem.updateModule(a.id, { name: 'Doublon A' })).name).toBe('Doublon A'); // son propre nom : accepté
+      await expect(async () => mem.updateModule(a.id, { position: 1.5 })).rejects.toThrow('entier');
+      expect((await mem.updateModule(a.id, { position: 7 })).position).toBe(7);
+    });
+
     it('deleting a module deletes its tasks', async () => {
       const m = await mem.createModule('Éphémère');
       const t = await mem.createTask(m.id, 'à disparaître');
