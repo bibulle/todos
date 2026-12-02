@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.5.0](https://github.com/bibulle/todos/compare/todos-v1.4.0...todos-v1.5.0) (2026-12-02)
+
+
+### Features
+
+* intégration Home Assistant (jeton d'API, /api/stats) ([2775de9](https://github.com/bibulle/todos/commit/2775de99dad2f74cd1ea4fed84c71e8832d31ab0))
+* intégration Home Assistant (jeton d'API, /api/stats) ([d31ec91](https://github.com/bibulle/todos/commit/d31ec91aedfcabe051ec5a2d39d65a6616edbf09)), closes [#29](https://github.com/bibulle/todos/issues/29)
+* option REQUIRE_MONGO (prod sur MongoDB uniquement) ([d687142](https://github.com/bibulle/todos/commit/d687142edc722a1ee7fb4dcbcab569b370eba7f1))
+* option REQUIRE_MONGO (prod sur MongoDB uniquement) ([5918fa7](https://github.com/bibulle/todos/commit/5918fa7572d8d6d195bcdf579fbcdaddeec6a6ac))
+* photos et pièces jointes sur les tâches ([d29d584](https://github.com/bibulle/todos/commit/d29d58409b4e3c49bdb926280b9418a665c88ab2))
+* photos et pièces jointes sur les tâches ([c4ebe88](https://github.com/bibulle/todos/commit/c4ebe88f2b518a9a323b1cc0353907a1928c2836)), closes [#27](https://github.com/bibulle/todos/issues/27)
+* prévenir d'une nouvelle version et mettre l'appli à jour ([163d9ab](https://github.com/bibulle/todos/commit/163d9abf14762f3cdfdd67993038024ab4ae56b5))
+* prévenir d'une nouvelle version et mettre l'appli à jour ([cd218ec](https://github.com/bibulle/todos/commit/cd218ec09e29251ab557e3a9c29030fb040918f0)), closes [#43](https://github.com/bibulle/todos/issues/43)
+* rappels d'échéance par notification Web Push ([0a7c307](https://github.com/bibulle/todos/commit/0a7c3074a887c7b3375fe389c3064467a551cdea))
+* rappels d'échéance par notification Web Push ([36799ee](https://github.com/bibulle/todos/commit/36799eed84b0d505feb51fd32ba53b77a9761f40)), closes [#30](https://github.com/bibulle/todos/issues/30)
+* rendu Markdown des notes ([021aedb](https://github.com/bibulle/todos/commit/021aedb17ecb0ea81460a9edc3d0dfeeb9d03819))
+* rendu Markdown des notes ([c67c672](https://github.com/bibulle/todos/commit/c67c672bb9d648c18dbb05ba7ca165f46910a1ca)), closes [#28](https://github.com/bibulle/todos/issues/28)
+
+
+### Bug Fixes
+
+* booléens stricts pour done et archived dans l'API ([2d5f0b2](https://github.com/bibulle/todos/commit/2d5f0b20dc402132b68789ee9553237b9485602b))
+* booléens stricts pour done et archived dans l'API ([6762c2c](https://github.com/bibulle/todos/commit/6762c2c5a2a663be40e0c07795bbcf248334efe2)), closes [#21](https://github.com/bibulle/todos/issues/21)
+
 ## [1.4.0](https://github.com/bibulle/todos/compare/todos-v1.3.0...todos-v1.4.0) (2026-12-02)
 
 
