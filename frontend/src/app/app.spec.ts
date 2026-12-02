@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { renderMarkdown } from './markdown';
 import { StoreService } from './store.service';
 import { dueInfo, localDay } from './due-date.pipe';
 import { isMaterialIconName, moduleDescription, moduleIcon, moduleIconView, norm } from './icons';
@@ -65,6 +66,19 @@ describe('helpers', () => {
     const ref = new Date(2026, 11, 30); // 30/12/2026
     expect(localDay(0, ref)).toBe('2026-12-30');
     expect(localDay(7, ref)).toBe('2027-01-06');
+  });
+
+  it('rend le Markdown des notes en HTML sûr (#28)', () => {
+    const html = renderMarkdown('**Câbles** 2,5 mm²\n\n- [x] couper\n- [ ] tirer\n\n[doc](https://example.com)');
+    expect(html).toContain('<strong>Câbles</strong>');
+    expect(html).toContain('<li>');
+    expect(html).toMatch(/<a [^>]*href="https:\/\/example.com"[^>]*target="_blank"/);
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toMatch(/<input[^>]*disabled/);
+    const evil = renderMarkdown('<img src=x onerror="alert(1)"> <script>alert(2)</script> [x](javascript:alert(3))');
+    expect(evil).not.toContain('onerror');
+    expect(evil).not.toContain('<script');
+    expect(evil).not.toContain('javascript:');
   });
 
   it('formate les échéances', () => {

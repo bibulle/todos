@@ -743,6 +743,103 @@ footer {
 .spacer {
   flex: 1;
 }
+.notes-view {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.notes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.notes-label {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--paper-dim);
+  letter-spacing: 0.04em;
+}
+.notes-toggle,
+.notes-head .linkish {
+  align-self: flex-end;
+  font-size: 0.72rem;
+}
+.markdown li:has(> input[type='checkbox']) {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.markdown {
+  background: rgba(244, 248, 250, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-size: 1rem;
+  margin: 0.8em 0 0.3em;
+}
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: 0.4em 0;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.4em;
+}
+.markdown a {
+  color: var(--copper-bright);
+}
+.markdown code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+.markdown pre {
+  background: rgba(0, 0, 0, 0.25);
+  padding: 8px;
+  border-radius: 3px;
+  overflow: auto;
+}
+.markdown pre code {
+  background: none;
+  padding: 0;
+}
+.markdown blockquote {
+  margin: 0.4em 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--copper);
+  color: var(--paper-dim);
+}
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+}
+.markdown img {
+  max-width: 100%;
+}
+.markdown input[type='checkbox'] {
+  accent-color: var(--copper-bright);
+}
 .meta-line {
   margin: 0;
   font-family: var(--mono);
