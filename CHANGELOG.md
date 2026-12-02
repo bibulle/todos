@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.4.0](https://github.com/bibulle/todos/compare/todos-v1.3.0...todos-v1.4.0) (2026-12-02)
+
+
+### Features
+
+* épingler une tâche en tête de son module ([0eadbdc](https://github.com/bibulle/todos/commit/0eadbdc0df1bf37afda95dfcd941eab96d7387b3))
+* épingler une tâche en tête de son module ([25d8223](https://github.com/bibulle/todos/commit/25d8223e92a3ed7e17c1cfbcda0e2de22a9f67a1)), closes [#25](https://github.com/bibulle/todos/issues/25)
+* **mcp:** outils move_task et reorder_modules ([a61e12a](https://github.com/bibulle/todos/commit/a61e12a4f882e96eee75bd6d25b94d99fef632a0))
+* panneau « À faire bientôt » (retards et 7 prochains jours) ([bef785f](https://github.com/bibulle/todos/commit/bef785fb4e0f294c81ddd02fb6eaed7802054d9e))
+* panneau « À faire bientôt » (retards et 7 prochains jours) ([7563c66](https://github.com/bibulle/todos/commit/7563c667f6eaa0e8439355ea5fe236c0260b5fa7)), closes [#26](https://github.com/bibulle/todos/issues/26)
+* réordonner tâches et modules par glisser-déposer ([ba75162](https://github.com/bibulle/todos/commit/ba751623fd05577fe5422a326720095fecdf3aa1))
+* réordonner tâches et modules par glisser-déposer ([5b7ff76](https://github.com/bibulle/todos/commit/5b7ff761a0b989c992735ee4d4ac4d0e391149fe)), closes [#24](https://github.com/bibulle/todos/issues/24)
+* sous-tâches / checklist dans une tâche ([0f31de4](https://github.com/bibulle/todos/commit/0f31de4aef2682de9c4cdb8a83bbd382348f46f6))
+* sous-tâches / checklist dans une tâche ([f03e246](https://github.com/bibulle/todos/commit/f03e24699d705a860752f561e23df52f888481db)), closes [#23](https://github.com/bibulle/todos/issues/23)
+
+
+### Bug Fixes
+
+* limiter les tentatives de connexion (429 après trop d'échecs) ([b21f94f](https://github.com/bibulle/todos/commit/b21f94f83a9dc91bbb09cb722de3fbc0f133a0be))
+* limiter les tentatives de connexion (429 après trop d'échecs) ([eaf8c13](https://github.com/bibulle/todos/commit/eaf8c13a3bb0c61ca1afa91202e99f959642f727)), closes [#20](https://github.com/bibulle/todos/issues/20)
+
 ## [1.3.0](https://github.com/bibulle/todos/compare/todos-v1.2.1...todos-v1.3.0) (2026-12-02)
 
 
