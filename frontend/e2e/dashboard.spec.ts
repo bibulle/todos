@@ -114,3 +114,30 @@ test('épingler une tâche la fait passer en tête du panneau (#25)', async ({ p
   await expect(panel.locator('.task-text').first()).toHaveText('Nettoyer le filtre');
   await expect(panel.getByRole('button', { name: 'Désépingler Nettoyer le filtre' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('checklist : ajouter des étapes, en cocher une, voir l’avancement (#23)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Cabane');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Cabane"]');
+  await panel.getByPlaceholder('Nouvelle tâche…').fill('Barrière');
+  await panel.getByRole('button', { name: 'Ajouter' }).click();
+
+  await panel.getByRole('button', { name: 'Barrière', exact: true }).click();
+  const step = page.getByPlaceholder('Ajouter une étape…');
+  for (const s of ['Poteaux', 'Grillage', 'Portillon']) {
+    await step.fill(s);
+    await step.press('Enter');
+  }
+  await page.getByRole('checkbox', { name: 'Étape faite : Poteaux' }).check();
+  await expect(page.locator('dialog legend')).toContainText('1/3');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(panel.locator('.task-progress')).toHaveText('1/3');
+  await panel.getByRole('button', { name: 'Barrière', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Étape faite : Poteaux' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Étape faite : Grillage' })).not.toBeChecked();
+});

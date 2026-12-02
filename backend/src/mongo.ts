@@ -10,6 +10,7 @@ import {
   MAX_NOTES,
   MAX_TITLE,
   type Module,
+  type ChecklistItem,
   type ListOptions,
   type ModuleFields,
   NotFoundError,
@@ -19,6 +20,8 @@ import {
   ValidationError,
   checkDate,
   clean,
+  cleanChecklist,
+  parseChecklist,
   toBool,
   norm,
   now,
@@ -44,6 +47,8 @@ interface TaskDoc {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** absent sur les documents créés avant les checklists = [] */
+  checklist?: ChecklistItem[];
   /** absent sur les documents créés avant l'épinglage = false */
   pinned?: boolean;
   created_at: string;
@@ -62,7 +67,7 @@ function toModule(d: ModuleDoc): Module {
 
 function toTask(d: TaskDoc, m: Pick<ModuleDoc, 'name' | 'icon'>): Task {
   const { _id, ...rest } = d;
-  return { id: _id, ...rest, pinned: Boolean(d.pinned), module_name: m.name, module_icon: m.icon };
+  return { id: _id, ...rest, pinned: Boolean(d.pinned), checklist: d.checklist ?? [], module_name: m.name, module_icon: m.icon };
 }
 
 function escapeRegex(s: string): string {
@@ -262,6 +267,7 @@ export class MongoStore implements Store {
       due_date: checkDate(dueDate),
       done: false,
       done_at: null,
+      checklist: [],
       pinned: false,
       created_at: ts,
       updated_at: ts,
@@ -282,6 +288,7 @@ export class MongoStore implements Store {
       u.done = Boolean(fields.done);
       u.done_at = fields.done ? now() : null;
     }
+    if (fields.checklist !== undefined) u.checklist = cleanChecklist(fields.checklist ?? []);
     if (fields.pinned != null) u.pinned = toBool(fields.pinned, 'épinglée');
     if (Object.keys(u).length) {
       u.updated_at = now();
@@ -324,6 +331,7 @@ export class MongoStore implements Store {
       due_date: r.due_date == null ? null : String(r.due_date),
       done: Boolean(r.done),
       done_at: r.done_at == null ? null : String(r.done_at),
+      checklist: parseChecklist(r.checklist),
       pinned: Boolean(r.pinned),
       created_at: String(r.created_at),
       updated_at: String(r.updated_at),

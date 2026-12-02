@@ -41,6 +41,11 @@ import { StoreService } from '../store.service';
         <div class="task-item">
           <button type="button" class="task-check" (click)="store.setDone(t, true)" [attr.aria-label]="'Terminer ' + t.title"></button>
           <button type="button" class="task-text" (click)="openTask.emit(t)">{{ t.title }}</button>
+          @if (t.checklist.length) {
+            <span class="task-progress" [class.complete]="stepsDone(t) === t.checklist.length" [title]="'Étapes faites : ' + stepsDone(t) + ' sur ' + t.checklist.length">
+              {{ stepsDone(t) }}/{{ t.checklist.length }}
+            </span>
+          }
           <button
             type="button"
             class="task-pin"
@@ -109,6 +114,10 @@ export class ModulePanelComponent {
     // tracés statiques, définis dans icons.ts (jamais issus des données)
     return v.kind === 'svg' ? this.sanitizer.bypassSecurityTrustHtml(v.svg) : null;
   });
+
+  protected stepsDone(t: Task): number {
+    return t.checklist.filter((c) => c.done).length;
+  }
 
   protected async add(e: Event, input: HTMLInputElement): Promise<void> {
     e.preventDefault();

@@ -11,6 +11,11 @@ export interface Module {
   done_count: number;
 }
 
+export interface ChecklistItem {
+  text: string;
+  done: boolean;
+}
+
 export interface Task {
   id: number;
   module_id: number;
@@ -19,6 +24,7 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  checklist: ChecklistItem[];
   pinned: boolean;
   created_at: string;
   updated_at: string;
@@ -26,5 +32,5 @@ export interface Task {
   module_icon: string;
 }
 
-export type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'due_date' | 'module_id' | 'done' | 'pinned'>>;
+export type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'due_date' | 'module_id' | 'done' | 'pinned' | 'checklist'>>;
 export type ModulePatch = Partial<Pick<Module, 'name' | 'description' | 'icon' | 'color' | 'archived' | 'position'>>;
