@@ -23,12 +23,15 @@ Monorepo npm (workspaces `backend` et `frontend`), Node ≥ 22.13 (Node 24 en CI
 ```bash
 npm ci
 npm run build                                   # build Angular (frontend/dist) + backend (backend/dist)
-npm test                                        # tests unitaires backend (vitest + supertest, API + MCP) et frontend (Angular/vitest)
+npm test                                        # tests unitaires backend (vitest + supertest, API + MCP, sur SQLite ET MongoDB) et frontend (Angular/vitest)
+                                                #   MongoDB des tests : MONGO_TEST_URL si défini (CI, ou ton Mongo), sinon mongod temporaire via mongodb-memory-server
 npx --workspace=frontend playwright install chromium   # une fois
 npm run test:e2e                                # e2e Playwright (lance le vrai serveur sur une base jetable)
 DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok SECRET_KEY=dev COOKIE_SECURE=false \
   npm run start:api                             # serveur (API + appli + MCP) sur :8000, doit démarrer sans erreur
 curl -fs http://127.0.0.1:8000/healthz          # doit répondre "ok"
+MONGO_URL=mongodb://localhost:27017/todos …  npm run start:api   # même chose sur MongoDB (sans MONGO_URL : SQLite)
+E2E_MONGO_URL=mongodb://localhost:27017 npm run test:e2e         # e2e sur MongoDB
 ```
 
 En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`ng serve` sur :4200, proxy `/api` et `/mcp` vers :8000).
@@ -48,6 +51,8 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 
 ## Repères techniques
 
+* Stockage : interface `Store` (`backend/src/db.ts`) avec deux implémentations de même comportement, `Db` (SQLite, par défaut) et `MongoStore` (`backend/src/mongo.ts`), choisie par `MONGO_URL`. Toute évolution du stockage doit être faite dans les deux, et les tests backend tournent sur les deux.
+* MongoDB : ids numériques conservés (compteurs dans la collection `counters`) ; au premier démarrage sur un Mongo vide, la base SQLite `DB_PATH` est importée si elle existe (désactivable avec `MONGO_IMPORT_SQLITE=false`).
 * SQLite sur NFS : ne pas activer le journal WAL (incompatible NFS) ; un seul réplica, stratégie `Recreate`.
 * SQLite via le module natif `node:sqlite` (pas de dépendance native à compiler) ; schéma identique à l'ancienne version Python, une base existante est reprise telle quelle.
 * MCP : `@modelcontextprotocol/sdk` 1.x, transport Streamable HTTP **sans état** (un `McpServer` + un transport par requête, réponses JSON).

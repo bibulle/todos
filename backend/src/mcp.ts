@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { type Db, type Module, NotFoundError, type Task, type TaskFields, ValidationError } from './db.js';
+import { type Module, NotFoundError, type Store, type Task, type TaskFields, ValidationError } from './db.js';
 
 export const INSTRUCTIONS = `Gestionnaire de tâches personnel de Bibulle, organisé par modules (sujets : Électronique,
 Bricolage, Home Assistant…).
@@ -45,10 +45,10 @@ function ok(value: unknown): CallToolResult {
 }
 
 /** Transforme les erreurs métier en résultat isError pour que Claude voie le message. */
-function friendly<A>(fn: (args: A) => unknown): (args: A) => CallToolResult {
-  return (args: A) => {
+function friendly<A>(fn: (args: A) => unknown): (args: A) => Promise<CallToolResult> {
+  return async (args: A) => {
     try {
-      return ok(fn(args));
+      return ok(await fn(args));
     } catch (e) {
       if (e instanceof ValidationError || e instanceof NotFoundError) {
         return { content: [{ type: 'text', text: e.message }], isError: true };
@@ -58,7 +58,7 @@ function friendly<A>(fn: (args: A) => unknown): (args: A) => CallToolResult {
   };
 }
 
-export function buildMcpServer(db: Db, version: string): McpServer {
+export function buildMcpServer(db: Store, version: string): McpServer {
   const mcp = new McpServer({ name: 'todos', title: 'Tâches Bibulle', version }, { instructions: INSTRUCTIONS });
 
   mcp.registerTool(
@@ -68,7 +68,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       inputSchema: { include_archived: z.boolean().default(false) },
       annotations: { readOnlyHint: true },
     },
-    friendly(({ include_archived }) => db.listModules(include_archived).map(slimModule)),
+    friendly(async ({ include_archived }) => (await db.listModules(include_archived)).map(slimModule)),
   );
 
   mcp.registerTool(
@@ -83,9 +83,9 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       },
       annotations: { readOnlyHint: true },
     },
-    friendly(({ module, status, query, limit }) => {
-      const moduleId = module ? db.findModule(module).id : null;
-      return db.listTasks(moduleId, status, query ?? null, limit).map(slimTask);
+    friendly(async ({ module, status, query, limit }) => {
+      const moduleId = module ? (await db.findModule(module)).id : null;
+      return (await db.listTasks(moduleId, status, query ?? null, limit)).map(slimTask);
     }),
   );
 
@@ -100,8 +100,8 @@ export function buildMcpServer(db: Db, version: string): McpServer {
         due_date: z.string().nullish().describe('Échéance optionnelle, AAAA-MM-JJ'),
       },
     },
-    friendly(({ module, title, notes, due_date }) =>
-      slimTask(db.createTask(db.findModule(module).id, title, notes, due_date ?? null)),
+    friendly(async ({ module, title, notes, due_date }) =>
+      slimTask(await db.createTask((await db.findModule(module)).id, title, notes, due_date ?? null)),
     ),
   );
 
@@ -117,11 +117,11 @@ export function buildMcpServer(db: Db, version: string): McpServer {
         due_date: z.string().nullish().describe("AAAA-MM-JJ, ou chaîne vide pour retirer l'échéance"),
       },
     },
-    friendly(({ task_id, title, notes, module, due_date }) => {
+    friendly(async ({ task_id, title, notes, module, due_date }) => {
       const fields: TaskFields = { title, notes };
-      if (module) fields.module_id = db.findModule(module).id;
+      if (module) fields.module_id = (await db.findModule(module)).id;
       if (due_date != null) fields.due_date = due_date;
-      return slimTask(db.updateTask(task_id, fields));
+      return slimTask(await db.updateTask(task_id, fields));
     }),
   );
 
@@ -132,7 +132,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       inputSchema: { task_id: taskId },
       annotations: { idempotentHint: true },
     },
-    friendly(({ task_id }) => slimTask(db.updateTask(task_id, { done: true }))),
+    friendly(async ({ task_id }) => slimTask(await db.updateTask(task_id, { done: true }))),
   );
 
   mcp.registerTool(
@@ -142,7 +142,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       inputSchema: { task_id: taskId },
       annotations: { idempotentHint: true },
     },
-    friendly(({ task_id }) => slimTask(db.updateTask(task_id, { done: false }))),
+    friendly(async ({ task_id }) => slimTask(await db.updateTask(task_id, { done: false }))),
   );
 
   mcp.registerTool(
@@ -152,7 +152,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
       inputSchema: { task_id: taskId },
       annotations: { destructiveHint: true },
     },
-    friendly(({ task_id }) => ({ deleted: true, task: slimTask(db.deleteTask(task_id)) })),
+    friendly(async ({ task_id }) => ({ deleted: true, task: slimTask(await db.deleteTask(task_id)) })),
   );
 
   mcp.registerTool(
@@ -165,7 +165,7 @@ export function buildMcpServer(db: Db, version: string): McpServer {
         icon: z.string().default('📁').describe("Un emoji (ex. 🔌) ou un nom d'icône Material Icons (ex. electrical_services)"),
       },
     },
-    friendly(({ name, description, icon }) => slimModule(db.createModule(name, description, icon))),
+    friendly(async ({ name, description, icon }) => slimModule(await db.createModule(name, description, icon))),
   );
 
   mcp.registerTool(
@@ -180,9 +180,9 @@ export function buildMcpServer(db: Db, version: string): McpServer {
         archived: z.boolean().nullish().describe('true pour masquer le module, false pour le réafficher'),
       },
     },
-    friendly(({ module, name, description, icon, archived }) => {
-      const m = db.findModule(module);
-      return slimModule(db.updateModule(m.id, { name, description, icon, archived }));
+    friendly(async ({ module, name, description, icon, archived }) => {
+      const m = await db.findModule(module);
+      return slimModule(await db.updateModule(m.id, { name, description, icon, archived }));
     }),
   );
 

@@ -6,16 +6,16 @@ import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { Auth, COOKIE_NAME, SESSION_MAX_AGE } from './auth.js';
 import type { Config } from './config.js';
-import { Db, NotFoundError, ValidationError } from './db.js';
+import { Db, NotFoundError, type Store, ValidationError } from './db.js';
 import { buildMcpServer } from './mcp.js';
 
 type Handler = (req: Request, res: Response) => unknown;
 
 /** Convertit les erreurs métier en codes HTTP. */
 function api(handler: Handler) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const out = handler(req, res);
+      const out = await handler(req, res);
       if (out !== undefined && !res.headersSent) res.json(out);
     } catch (e) {
       if (e instanceof NotFoundError) res.status(404).json({ error: e.message });
@@ -47,17 +47,24 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface AppContext {
   app: express.Express;
-  db: Db;
+  db: Store;
 }
 
-export function createApp(cfg: Config, db = new Db(cfg.dbPath, cfg.journalMode)): AppContext {
+/** `db` : stockage déjà ouvert (voir openStore) ; à défaut, SQLite sur DB_PATH. */
+export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journalMode)): AppContext {
   const auth = new Auth(cfg);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
 
-  app.get('/healthz', (_req, res) => {
-    res.type('text/plain').send('ok');
+  app.get('/healthz', async (_req, res) => {
+    try {
+      await db.ping();
+      res.type('text/plain').send('ok');
+    } catch (e) {
+      console.error('healthz :', e);
+      res.status(503).type('text/plain').send('base indisponible');
+    }
   });
 
   // ───────────────────────── MCP ─────────────────────────
@@ -119,10 +126,11 @@ export function createApp(cfg: Config, db = new Db(cfg.dbPath, cfg.journalMode))
   );
   r.post(
     '/modules',
-    api((req, res) => {
+    api(async (req, res) => {
       const d = body(req);
+      const m = await db.createModule(d.name ?? '', d.description ?? '', d.icon ?? '📁', d.color ?? '#0f766e');
       res.status(201);
-      return db.createModule(d.name ?? '', d.description ?? '', d.icon ?? '📁', d.color ?? '#0f766e');
+      return m;
     }),
   );
   r.patch(
@@ -145,9 +153,9 @@ export function createApp(cfg: Config, db = new Db(cfg.dbPath, cfg.journalMode))
   );
   r.post(
     '/tasks',
-    api((req, res) => {
+    api(async (req, res) => {
       const d = body(req);
-      const t = db.createTask(Number(d.module_id) || 0, d.title ?? '', d.notes ?? '', d.due_date ?? null);
+      const t = await db.createTask(Number(d.module_id) || 0, d.title ?? '', d.notes ?? '', d.due_date ?? null);
       res.status(201);
       return t;
     }),

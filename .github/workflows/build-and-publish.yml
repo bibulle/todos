@@ -26,6 +26,19 @@ jobs:
   test:
     name: Run tests
     runs-on: ubuntu-latest
+    # Les tests tournent sur SQLite et sur MongoDB (ce conteneur) ; sans MONGO_TEST_URL, ils lancent
+    # un mongod temporaire via mongodb-memory-server.
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      MONGO_TEST_URL: mongodb://127.0.0.1:27017
+      MONGOMS_DISABLE_POSTINSTALL: '1'
     steps:
       - uses: actions/checkout@v6
 
@@ -49,10 +62,24 @@ jobs:
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
           echo "Le serveur n'a pas démarré" && exit 1
 
-      - name: E2E tests (Playwright)
+      - name: Server starts without error (MongoDB, avec import SQLite)
+        env:
+          PORT: 8001
+          DB_PATH: /tmp/ci.db
+          MONGO_URL: mongodb://127.0.0.1:27017/todos_ci
+          APP_PASSWORD: ci
+          MCP_TOKEN: ci
+          SECRET_KEY: ci
+        run: |
+          npm run start:api > /tmp/mongo-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8001/healthz && cat /tmp/mongo-server.log && exit 0; sleep 1; done
+          cat /tmp/mongo-server.log; echo "Le serveur (Mongo) n'a pas démarré" && exit 1
+
+      - name: E2E tests (Playwright, SQLite puis MongoDB)
         run: |
           npx --workspace=frontend playwright install --with-deps chromium
           npm run test:e2e
+          E2E_MONGO_URL=mongodb://127.0.0.1:27017 npm run test:e2e
 
   # ── Release (release-please) ────────────────────────────────────────────────
   release:

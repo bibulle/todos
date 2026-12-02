@@ -7,6 +7,12 @@ export interface Config {
   secretKey: string;
   cookieSecure: boolean;
   dbPath: string;
+  /** MongoDB (prioritaire sur SQLite si défini), ex. mongodb://user:mdp@mongo:27017/todos?authSource=admin */
+  mongoUrl: string;
+  /** Nom de la base Mongo (défaut : celui de l'URL, sinon « todos ») */
+  mongoDb: string;
+  /** Au premier démarrage sur un Mongo vide, importer la base SQLite DB_PATH si elle existe */
+  importSqlite: boolean;
   journalMode: string;
   staticDir: string | null;
   version: string;
@@ -39,6 +45,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     secretKey,
     cookieSecure: (env.COOKIE_SECURE ?? 'true').toLowerCase() !== 'false',
     dbPath: env.DB_PATH ?? '/data/todos.db',
+    mongoUrl: env.MONGO_URL ?? '',
+    mongoDb: env.MONGO_DB ?? '',
+    importSqlite: (env.MONGO_IMPORT_SQLITE ?? 'true').toLowerCase() !== 'false',
     journalMode: env.SQLITE_JOURNAL_MODE ?? 'DELETE',
     staticDir: env.STATIC_DIR ?? null,
     version: env.APP_VERSION ?? readVersion(),

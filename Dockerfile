@@ -1,6 +1,8 @@
 # ── build : appli Angular + backend TypeScript ──────────────────────────────
 FROM node:24-slim AS build
 WORKDIR /src
+# pas de téléchargement de mongod (outil de test uniquement)
+ENV MONGOMS_DISABLE_POSTINSTALL=1
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
