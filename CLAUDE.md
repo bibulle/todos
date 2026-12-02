@@ -41,7 +41,7 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 
 1. Branche dédiée depuis `master` à jour → commits au format **Conventional Commits**
    (`feat: …`, `fix: …`, `chore: …`) : c'est ce que lit `release-please` pour calculer la version.
-2. PR en draft vers `master` ; la CI lance les tests, vérifie le démarrage du serveur et construit l'image Docker (sans la publier).
+2. PR en draft vers `master` ; la CI lance en parallèle les tests backend, les tests frontend, le démarrage du serveur + e2e (dans l'image Playwright officielle, dont la version doit rester égale à celle de `@playwright/test`, épinglée), et construit l'image Docker (sans la publier).
    Si tout est vert, le job `ready-for-review` passe automatiquement la PR en « prête pour revue » (PR du dépôt uniquement, pas les forks).
    Un nouveau push sur une PR déjà prête ne la remet pas en brouillon.
 3. Après merge sur `master`, `release-please` ouvre ou met à jour la **Release PR**
