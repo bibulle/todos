@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     auth        TEXT NOT NULL,
     created_at  TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS attachments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    filename    TEXT NOT NULL,
+    mime        TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    data        BLOB NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attachments_task ON attachments(task_id);
 `;
 
 export const MAX_NAME = 60;
@@ -177,6 +188,33 @@ export function cleanIds(value: unknown): number[] {
 }
 
 /** Horodatage ISO 8601 UTC à la seconde, au même format que la version Python. */
+// ───────────────────────── Pièces jointes (#27) ─────────────────────────
+
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_TASK = 20;
+/** Types acceptés : images (affichées en miniature) et PDF. */
+export const ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'application/pdf'];
+
+export interface Attachment {
+  id: number;
+  task_id: number;
+  filename: string;
+  mime: string;
+  size: number;
+  created_at: string;
+}
+
+/** Valide nom, type et taille d'une pièce jointe. */
+export function cleanAttachment(filename: unknown, mime: unknown, data: Buffer): { filename: string; mime: string } {
+  const m = String(mime ?? '').split(';')[0].trim().toLowerCase();
+  if (!ATTACHMENT_TYPES.includes(m)) throw new ValidationError('Pièce jointe : seules les images et les PDF sont acceptés.');
+  if (!data.length) throw new ValidationError('Pièce jointe vide.');
+  if (data.length > MAX_ATTACHMENT_BYTES) throw new ValidationError(`Pièce jointe trop lourde (${MAX_ATTACHMENT_BYTES / 1024 / 1024} Mo max).`);
+  // eslint-disable-next-line no-control-regex
+  const name = String(filename ?? '').replace(/[\x00-\x1f/\\]/g, '').trim().slice(0, 120) || 'photo';
+  return { filename: name, mime: m };
+}
+
 export function now(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
 }
@@ -247,6 +285,11 @@ export interface Store {
   createTask(moduleId: number, title: unknown, notes?: unknown, dueDate?: unknown): Awaitable<Task>;
   updateTask(id: number, fields: TaskFields): Awaitable<Task>;
   deleteTask(id: number): Awaitable<Task>;
+  /** Pièces jointes (#27) ; supprimées avec leur tâche (et leur module). */
+  addAttachment(taskId: number, filename: unknown, mime: unknown, data: Buffer): Awaitable<Attachment>;
+  listAttachments(taskId: number): Awaitable<Attachment[]>;
+  getAttachment(id: number): Awaitable<Attachment & { data: Buffer }>;
+  deleteAttachment(id: number): Awaitable<Attachment>;
   /** Range les tâches `ids` du module dans cet ordre (positions 1..n). */
   reorderTasks(moduleId: number, ids: unknown): Awaitable<Task[]>;
   /** Range les modules `ids` dans cet ordre (positions 1..n). */
@@ -522,10 +565,57 @@ export class Db implements Store {
     return t;
   }
 
+  addAttachment(taskId: number, filename: unknown, mime: unknown, data: Buffer): Attachment {
+    this.getTask(taskId);
+    const a = cleanAttachment(filename, mime, data);
+    const n = (this.sql.prepare('SELECT COUNT(*) AS n FROM attachments WHERE task_id = ?').get(taskId) as Row).n;
+    if (Number(n) >= MAX_ATTACHMENTS_PER_TASK) throw new ValidationError(`${MAX_ATTACHMENTS_PER_TASK} pièces jointes max par tâche.`);
+    const r = this.sql
+      .prepare('INSERT INTO attachments (task_id, filename, mime, size, data, created_at) VALUES (?,?,?,?,?,?)')
+      .run(taskId, a.filename, a.mime, data.length, data, now());
+    return this.attachmentMeta(Number(r.lastInsertRowid));
+  }
+
+  listAttachments(taskId: number): Attachment[] {
+    this.getTask(taskId);
+    return (
+      this.sql.prepare('SELECT id, task_id, filename, mime, size, created_at FROM attachments WHERE task_id = ? ORDER BY id').all(taskId) as Row[]
+    ).map(attachmentRow);
+  }
+
+  getAttachment(id: number): Attachment & { data: Buffer } {
+    const r = this.sql.prepare('SELECT * FROM attachments WHERE id = ?').get(id) as Row | undefined;
+    if (!r) throw new NotFoundError(`Pièce jointe ${id} introuvable.`);
+    return { ...attachmentRow(r), data: Buffer.from(r.data as Uint8Array) };
+  }
+
+  deleteAttachment(id: number): Attachment {
+    const a = this.attachmentMeta(id);
+    this.sql.prepare('DELETE FROM attachments WHERE id = ?').run(id);
+    return a;
+  }
+
+  private attachmentMeta(id: number): Attachment {
+    const r = this.sql.prepare('SELECT id, task_id, filename, mime, size, created_at FROM attachments WHERE id = ?').get(id) as Row | undefined;
+    if (!r) throw new NotFoundError(`Pièce jointe ${id} introuvable.`);
+    return attachmentRow(r);
+  }
+
   private applyUpdate(table: 'modules' | 'tasks', id: number, u: Record<string, SQLInputValue>): void {
     const keys = Object.keys(u);
     if (!keys.length) return;
     const sets = keys.map((k) => `${k} = ?`).join(', ');
     this.sql.prepare(`UPDATE ${table} SET ${sets} WHERE id = ?`).run(...keys.map((k) => u[k]), id);
   }
+}
+
+function attachmentRow(r: Row): Attachment {
+  return {
+    id: Number(r.id),
+    task_id: Number(r.task_id),
+    filename: String(r.filename),
+    mime: String(r.mime),
+    size: Number(r.size),
+    created_at: String(r.created_at),
+  };
 }

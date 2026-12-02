@@ -288,3 +288,33 @@ test('rappels : activer puis désactiver sur cet appareil quand le serveur a des
   await off.click();
   await expect(on).toBeVisible();
 });
+
+test('pièces jointes : joindre une photo, la voir, la supprimer (#27)', async ({ page }) => {
+  // PNG 1×1
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Tableau');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Tableau"]');
+  await panel.getByPlaceholder('Nouvelle tâche…').fill('Repérer les disjoncteurs');
+  await panel.getByRole('button', { name: 'Ajouter' }).click();
+
+  await panel.getByRole('button', { name: 'Repérer les disjoncteurs', exact: true }).click();
+  await page.getByLabel('Joindre un fichier').setInputFiles({ name: 'tableau.png', mimeType: 'image/png', buffer: png });
+  const att = page.locator('dialog li.att[data-att="tableau.png"]');
+  await expect(att.locator('img')).toBeVisible();
+  await expect.poll(() => att.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  await expect(page.locator('dialog .att-head')).toContainText('— 1');
+
+  // toujours là après réouverture
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  await panel.getByRole('button', { name: 'Repérer les disjoncteurs', exact: true }).click();
+  await expect(page.locator('dialog li.att[data-att="tableau.png"] img')).toBeVisible();
+
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Supprimer tableau.png' }).click();
+  await expect(page.locator('dialog li.att')).toHaveCount(0);
+});

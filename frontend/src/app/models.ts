@@ -35,3 +35,13 @@ export interface Task {
 
 export type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'due_date' | 'module_id' | 'done' | 'pinned' | 'checklist'>>;
 export type ModulePatch = Partial<Pick<Module, 'name' | 'description' | 'icon' | 'color' | 'archived' | 'position'>>;
+
+/** Pièce jointe d'une tâche (#27). */
+export interface Attachment {
+  id: number;
+  task_id: number;
+  filename: string;
+  mime: string;
+  size: number;
+  created_at: string;
+}

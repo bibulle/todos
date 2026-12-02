@@ -4,10 +4,11 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import type { ChecklistItem, Module, Task } from '../models';
 import { renderMarkdown } from '../markdown';
 import { StoreService } from '../store.service';
+import { AttachmentsComponent } from './attachments.component';
 
 @Component({
   selector: 'app-task-dialog',
-  imports: [FormsModule],
+  imports: [FormsModule, AttachmentsComponent],
   template: `
     <dialog #dlg class="dialog" (close)="closed.emit()" (click)="backdrop($event)">
       <form (ngSubmit)="save()">
@@ -61,6 +62,7 @@ import { StoreService } from '../store.service';
             <button type="button" class="btn btn-secondary" (click)="addStep(newStep)" aria-label="Ajouter l’étape">+</button>
           </div>
         </fieldset>
+        <app-attachments [taskId]="task().id" />
         <div class="row">
           <label
             >Module

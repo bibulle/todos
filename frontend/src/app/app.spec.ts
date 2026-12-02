@@ -234,3 +234,12 @@ describe('rappels Web Push (#30)', () => {
     http.verify();
   });
 });
+
+describe('pièces jointes (#27)', () => {
+  it('réduit les photos à 1600 px de côté en gardant les proportions', async () => {
+    const { fitSize } = await import('./dashboard/attachments.component');
+    expect(fitSize(4000, 3000)).toEqual({ w: 1600, h: 1200 });
+    expect(fitSize(3000, 4000)).toEqual({ w: 1200, h: 1600 });
+    expect(fitSize(800, 600)).toEqual({ w: 800, h: 600 });
+  });
+});
