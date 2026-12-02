@@ -17,6 +17,12 @@ export interface Config {
   staticDir: string | null;
   version: string;
   port: number;
+  /** Échecs de connexion tolérés par IP dans la fenêtre avant blocage */
+  loginMaxFailures: number;
+  /** Échecs tolérés toutes IP confondues dans la fenêtre avant blocage global */
+  loginGlobalMaxFailures: number;
+  /** Fenêtre de comptage et durée de blocage, en minutes */
+  loginWindowMinutes: number;
 }
 
 function readVersion(): string {
@@ -52,5 +58,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     staticDir: env.STATIC_DIR ?? null,
     version: env.APP_VERSION ?? readVersion(),
     port: Number(env.PORT ?? 8000),
+    loginMaxFailures: Number(env.LOGIN_MAX_FAILURES ?? 5),
+    loginGlobalMaxFailures: Number(env.LOGIN_GLOBAL_MAX_FAILURES ?? 30),
+    loginWindowMinutes: Number(env.LOGIN_WINDOW_MINUTES ?? 15),
   };
 }
