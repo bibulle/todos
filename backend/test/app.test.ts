@@ -159,6 +159,17 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       expect(mods.map((m: { name: string }) => m.name)).not.toContain('Bricolage');
     });
 
+    it('due_before par l’API et par le MCP (#26)', async () => {
+      const elec = (await agent.get('/api/modules')).body.find((m: { name: string }) => m.name === 'Électronique');
+      const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'Échéance proche', due_date: '2000-01-01' })).body;
+      const api = (await agent.get('/api/tasks?due_before=2000-01-31')).body;
+      expect(api.map((x: { id: number }) => x.id)).toEqual([t.id]);
+      expect((await agent.get('/api/tasks?due_before=31/01')).status).toBe(400);
+      const mcp = (await call('list_tasks', { due_before: '2000-01-31' })).structuredContent.result;
+      expect(mcp.map((x: { id: number }) => x.id)).toEqual([t.id]);
+      await agent.delete(`/api/tasks/${t.id}`);
+    });
+
     it('épinglage par l’API et par le MCP (#25)', async () => {
       const mods = (await agent.get('/api/modules')).body;
       const elec = mods.find((m: { name: string }) => m.name === 'Électronique');
@@ -226,6 +237,20 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       expect((await mem.listTasks(m.id, 'done')).map((t) => t.id)).toEqual([a.id, b.id]);
       expect((await mem.listTasks(m.id, 'all', 'BIENT')).map((t) => t.id)).toEqual([c.id]);
       expect((await mem.listModules()).find((x) => x.id === m.id)).toMatchObject({ open_count: 1, done_count: 2 });
+    });
+
+    it('filtre les tâches par échéance maximale (#26)', async () => {
+      const m = await mem.createModule('Échéances');
+      const late = await mem.createTask(m.id, 'en retard', '', '2020-01-01');
+      const soon = await mem.createTask(m.id, 'bientôt', '', '2030-01-05');
+      await mem.createTask(m.id, 'plus tard', '', '2030-06-01');
+      await mem.createTask(m.id, 'sans échéance');
+      const done = await mem.createTask(m.id, 'déjà faite', '', '2020-01-02');
+      await mem.updateTask(done.id, { done: true });
+      const ids = async (status: string) => (await mem.listTasks(m.id, status, null, 500, { dueBefore: '2030-01-05' })).map((t) => t.id);
+      expect(await ids('open')).toEqual([late.id, soon.id]);
+      expect((await ids('all')).sort()).toEqual([late.id, soon.id, done.id].sort());
+      await expect(async () => mem.listTasks(m.id, 'open', null, 500, { dueBefore: 'demain' })).rejects.toThrow('AAAA-MM-JJ');
     });
 
     it('épingle une tâche en tête de son module (#25)', async () => {

@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { DueDatePipe, localDay } from '../due-date.pipe';
 import type { Module, Task } from '../models';
 import { StoreService } from '../store.service';
 import { ModuleDialogComponent } from './module-dialog.component';
@@ -7,10 +8,11 @@ import { ModulePanelComponent } from './module-panel.component';
 import { TaskDialogComponent } from './task-dialog.component';
 
 const REFRESH_MS = 60_000;
+const SOON_DAYS = 7;
 
 @Component({
   selector: 'app-dashboard',
-  imports: [DatePipe, ModulePanelComponent, TaskDialogComponent, ModuleDialogComponent],
+  imports: [DatePipe, DueDatePipe, ModulePanelComponent, TaskDialogComponent, ModuleDialogComponent],
   template: `
     <div class="sheet">
       <div class="titleblock">
@@ -50,6 +52,31 @@ const REFRESH_MS = 60_000;
               </div>
             } @empty {
               <div class="note-empty">Aucune tâche ne correspond.</div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (soon().length) {
+        <div class="panel soon" aria-label="À faire bientôt">
+          <div class="panel-head">
+            <span class="mod-id">À FAIRE BIENTÔT — 7 JOURS</span>
+            <span class="status" [class.alert]="lateCount() > 0">
+              <span class="led"></span>
+              @if (lateCount()) {
+                {{ lateCount() }} en retard ·
+              }
+              {{ soon().length }} échéance{{ soon().length > 1 ? 's' : '' }}
+            </span>
+          </div>
+          <div class="task-list">
+            @for (t of soon(); track t.id) {
+              <div class="task-item">
+                <button type="button" class="task-check" (click)="store.setDone(t, true)" [attr.aria-label]="'Terminer ' + t.title"></button>
+                <button type="button" class="task-text" (click)="editingTask.set(t)">{{ t.title }}</button>
+                <span class="task-module">{{ t.module_name }}</span>
+                <span class="task-due" [class.late]="(t.due_date! | dueDate).late">{{ (t.due_date! | dueDate).label }}</span>
+              </div>
             }
           </div>
         </div>
@@ -113,6 +140,20 @@ export class DashboardComponent {
   protected readonly showArchived = signal(false);
   protected readonly archived = signal<Module[]>([]);
   protected readonly archivedCount = computed(() => this.archived().length);
+
+  /** Tâches ouvertes en retard ou à échéance dans les 7 jours, tous modules confondus (#26). */
+  protected readonly soon = computed(() => {
+    void this.store.lastSync(); // recalcul à chaque synchro (le jour peut changer)
+    const limit = localDay(SOON_DAYS);
+    return this.store
+      .openTasks()
+      .filter((t) => t.due_date && t.due_date <= limit)
+      .sort((a, b) => a.due_date!.localeCompare(b.due_date!) || a.id - b.id);
+  });
+  protected readonly lateCount = computed(() => {
+    const today = localDay();
+    return this.soon().filter((t) => t.due_date! < today).length;
+  });
 
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 

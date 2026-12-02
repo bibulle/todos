@@ -141,6 +141,33 @@ button {
 .panel.results {
   margin-bottom: 24px;
 }
+.panel.soon {
+  margin-bottom: 24px;
+  border-color: var(--copper-bright);
+}
+.panel.soon .task-list {
+  max-height: 260px;
+}
+.status.alert {
+  color: var(--danger);
+}
+.status.alert .led {
+  background: var(--danger);
+  box-shadow: 0 0 6px 1px var(--danger);
+}
+.task-module {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--paper-dim);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .panel-head {
   display: flex;
   justify-content: space-between;

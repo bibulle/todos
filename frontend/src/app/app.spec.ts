@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
-import { dueInfo } from './due-date.pipe';
+import { dueInfo, localDay } from './due-date.pipe';
 import { isMaterialIconName, moduleDescription, moduleIcon, moduleIconView, norm } from './icons';
 import type { Module, Task } from './models';
 
@@ -58,6 +58,12 @@ describe('helpers', () => {
     expect(moduleIconView('Cuisine', '🍳')).toEqual({ kind: 'emoji', text: '🍳' });
   });
 
+  it('calcule les jours locaux décalés', () => {
+    const ref = new Date(2026, 11, 30); // 30/12/2026
+    expect(localDay(0, ref)).toBe('2026-12-30');
+    expect(localDay(7, ref)).toBe('2027-01-06');
+  });
+
   it('formate les échéances', () => {
     expect(dueInfo('2026-12-24', '2026-12-01')).toEqual({ label: '24/12', late: false });
     expect(dueInfo('2026-11-20', '2026-12-01')).toEqual({ label: '20/11', late: true });
@@ -86,6 +92,28 @@ describe('App', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-login')).toBeTruthy();
     expect(el.querySelector('input[type=password]')).toBeTruthy();
+  });
+
+  it('affiche « À faire bientôt » avec les échéances dépassées et des 7 prochains jours (#26)', async () => {
+    const fixture = TestBed.createComponent(App);
+    http.expectOne('/api/me').flush({ ok: true, version: '2.0.0' });
+    await fixture.whenStable();
+    http.expectOne('/api/modules').flush([mod()]);
+    http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([
+      task({ id: 1, title: 'En retard', due_date: localDay(-3) }),
+      task({ id: 2, title: 'Dans 2 jours', due_date: localDay(2) }),
+      task({ id: 3, title: 'Dans un mois', due_date: localDay(30) }),
+      task({ id: 4, title: 'Sans échéance' }),
+    ]);
+    http.match((r) => r.url === '/api/modules' && r.params.get('archived') === '1').forEach((r) => r.flush([]));
+    await new Promise((r) => setTimeout(r));
+    await fixture.whenStable();
+
+    const soon = (fixture.nativeElement as HTMLElement).querySelector('.panel.soon');
+    expect(soon).toBeTruthy();
+    const titles = [...soon!.querySelectorAll('.task-text')].map((e) => e.textContent?.trim());
+    expect(titles).toEqual(['En retard', 'Dans 2 jours']);
+    expect(soon!.querySelector('.status')?.textContent).toContain('1 en retard');
   });
 
   it('affiche un panneau par module avec ses tâches ouvertes', async () => {
