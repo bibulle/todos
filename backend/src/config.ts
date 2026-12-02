@@ -21,6 +21,12 @@ export interface Config {
   staticDir: string | null;
   version: string;
   port: number;
+  /** Web Push (rappels, #30) : clés VAPID (`npx web-push generate-vapid-keys`) ; sans elles, rappels désactivés */
+  vapidPublicKey: string;
+  vapidPrivateKey: string;
+  vapidSubject: string;
+  /** Heure locale (0-23) de l'envoi quotidien des rappels */
+  reminderHour: number;
   /** Échecs de connexion tolérés par IP dans la fenêtre avant blocage */
   loginMaxFailures: number;
   /** Échecs tolérés toutes IP confondues dans la fenêtre avant blocage global */
@@ -64,6 +70,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     staticDir: env.STATIC_DIR ?? null,
     version: env.APP_VERSION ?? readVersion(),
     port: Number(env.PORT ?? 8000),
+    vapidPublicKey: env.VAPID_PUBLIC_KEY ?? '',
+    vapidPrivateKey: env.VAPID_PRIVATE_KEY ?? '',
+    vapidSubject: env.VAPID_SUBJECT ?? 'mailto:todos@localhost',
+    reminderHour: Math.min(23, Math.max(0, Number(env.REMINDER_HOUR ?? 8) || 0)),
     loginMaxFailures: Number(env.LOGIN_MAX_FAILURES ?? 5),
     loginGlobalMaxFailures: Number(env.LOGIN_GLOBAL_MAX_FAILURES ?? 30),
     loginWindowMinutes: Number(env.LOGIN_WINDOW_MINUTES ?? 15),

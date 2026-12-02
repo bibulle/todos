@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_module ON tasks(module_id, done);
 
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint    TEXT PRIMARY KEY,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -87,6 +94,23 @@ export interface Task {
 }
 
 export type TaskStatus = 'open' | 'done' | 'all';
+
+/** Abonnement Web Push tel que renvoyé par PushSubscription.toJSON() dans le navigateur. */
+export interface PushSubscriptionData {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** Valide un abonnement reçu du navigateur. */
+export function cleanPushSubscription(value: unknown): PushSubscriptionData {
+  const v = value as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | null;
+  const endpoint = typeof v?.endpoint === 'string' ? v.endpoint : '';
+  if (!/^https:\/\/\S+$/.test(endpoint) || endpoint.length > 1000) throw new ValidationError('Abonnement : « endpoint » https attendu.');
+  const p256dh = typeof v?.keys?.p256dh === 'string' ? v.keys.p256dh : '';
+  const auth = typeof v?.keys?.auth === 'string' ? v.keys.auth : '';
+  if (!p256dh || !auth || p256dh.length > 200 || auth.length > 100) throw new ValidationError('Abonnement : clés p256dh et auth attendues.');
+  return { endpoint, keys: { p256dh, auth } };
+}
 
 export interface ChecklistItem {
   text: string;
@@ -270,6 +294,10 @@ export interface Store {
   reorderTasks(moduleId: number, ids: unknown): Awaitable<Task[]>;
   /** Range les modules `ids` dans cet ordre (positions 1..n). */
   reorderModules(ids: unknown): Awaitable<Module[]>;
+  /** Abonnements Web Push des appareils (rappels d'échéance, #30). */
+  savePushSubscription(sub: unknown): Awaitable<PushSubscriptionData>;
+  deletePushSubscription(endpoint: string): Awaitable<void>;
+  listPushSubscriptions(): Awaitable<PushSubscriptionData[]>;
   ping(): Awaitable<void>;
   close(): Awaitable<void>;
 }
@@ -497,6 +525,28 @@ export class Db implements Store {
       list.forEach((id, i) => st.run(i + 1, id));
     });
     return this.listTasks(moduleId, 'open', null, 2000);
+  }
+
+  savePushSubscription(sub: unknown): PushSubscriptionData {
+    const s = cleanPushSubscription(sub);
+    this.sql
+      .prepare(
+        'INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?,?,?,?) ' +
+          'ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth',
+      )
+      .run(s.endpoint, s.keys.p256dh, s.keys.auth, now());
+    return s;
+  }
+
+  deletePushSubscription(endpoint: string): void {
+    this.sql.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(String(endpoint));
+  }
+
+  listPushSubscriptions(): PushSubscriptionData[] {
+    return (this.sql.prepare('SELECT * FROM push_subscriptions ORDER BY created_at').all() as Row[]).map((r) => ({
+      endpoint: String(r.endpoint),
+      keys: { p256dh: String(r.p256dh), auth: String(r.auth) },
+    }));
   }
 
   reorderModules(ids: unknown): Module[] {

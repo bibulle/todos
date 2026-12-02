@@ -43,6 +43,9 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 | `SQLITE_JOURNAL_MODE` | `DELETE`          | `WAL` possible sur disque local               |
 | `COOKIE_SECURE`       | `true`            | `false` uniquement en local sans HTTPS        |
 | `PORT`                | `8000`            | Port HTTP                                     |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | — | Clés Web Push des rappels (`npx web-push generate-vapid-keys`) ; absentes = rappels désactivés |
+| `VAPID_SUBJECT`       | `mailto:todos@localhost` | Contact transmis aux services de push (`mailto:` ou URL) |
+| `REMINDER_HOUR`       | `8`               | Heure locale (0-23, fuseau `TZ`) de l'envoi quotidien des rappels |
 | `API_TOKEN`           | —                 | Jeton d'accès à `/api/*` sans session (Home Assistant, scripts) ; vide = désactivé. Voir [docs/home-assistant.md](docs/home-assistant.md) |
 | `TZ`                  | UTC               | Fuseau pour « aujourd'hui » / « en retard » (`/api/stats`) ; `Europe/Paris` en prod |
 | `LOGIN_MAX_FAILURES`  | `5`               | Échecs de connexion tolérés par IP avant blocage |
