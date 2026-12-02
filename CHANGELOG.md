@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/bibulle/todos/compare/todos-v1.2.0...todos-v1.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* aligner la ligne « Nouvelle tâche » en bas de chaque panneau ([fc48ddb](https://github.com/bibulle/todos/commit/fc48ddba4d510d46f00254b9d4c9acae91c68bbe))
+* aligner la ligne « Nouvelle tâche » en bas de chaque panneau ([fb433e2](https://github.com/bibulle/todos/commit/fb433e222ad53cb9f2aaa56178cfad4c2cadefe5)), closes [#10](https://github.com/bibulle/todos/issues/10)
+
 ## [1.2.0](https://github.com/bibulle/todos/compare/todos-v1.1.0...todos-v1.2.0) (2026-12-01)
 
 
