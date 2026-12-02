@@ -1,5 +1,5 @@
 // Service worker : met en cache l'interface (pas les données) pour un démarrage instantané.
-const CACHE = "todos-v2";
+const CACHE = "todos-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", e => {
@@ -27,4 +27,26 @@ self.addEventListener("fetch", e => {
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match("/")))
   );
+});
+
+// Rappels d'échéance (#30) : notification envoyée par le serveur (Web Push).
+self.addEventListener("push", e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(data.title || "Tâches", {
+    body: data.body || "",
+    tag: data.tag || "todos",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    data: { url: data.url || "/" },
+  }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const open = list.find(c => new URL(c.url).origin === location.origin);
+    return open ? open.focus() : self.clients.openWindow(url);
+  }));
 });

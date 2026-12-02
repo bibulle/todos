@@ -13,6 +13,8 @@ import {
   type ChecklistItem,
   type ListOptions,
   type ModuleFields,
+  type PushSubscriptionData,
+  cleanPushSubscription,
   NotFoundError,
   type Store,
   type Task,
@@ -58,6 +60,12 @@ interface TaskDoc {
   updated_at: string;
 }
 
+interface PushDoc {
+  _id: string; // endpoint
+  keys: { p256dh: string; auth: string };
+  created_at: string;
+}
+
 interface CounterDoc {
   _id: string;
   seq: number;
@@ -82,6 +90,7 @@ export class MongoStore implements Store {
   private readonly modules: Collection<ModuleDoc>;
   private readonly tasks: Collection<TaskDoc>;
   private readonly counters: Collection<CounterDoc>;
+  private readonly push: Collection<PushDoc>;
 
   private constructor(
     private readonly client: MongoClient,
@@ -90,6 +99,7 @@ export class MongoStore implements Store {
     this.modules = db.collection<ModuleDoc>('modules');
     this.tasks = db.collection<TaskDoc>('tasks');
     this.counters = db.collection<CounterDoc>('counters');
+    this.push = db.collection<PushDoc>('push_subscriptions');
   }
 
   /** Se connecte, crée les index. `dbName` par défaut : celui de l'URL, sinon « todos ». */
@@ -311,6 +321,24 @@ export class MongoStore implements Store {
     if (foreign !== undefined) throw new ValidationError(`La tâche ${foreign} n'appartient pas à ce module.`);
     await this.tasks.bulkWrite(list.map((id, i) => ({ updateOne: { filter: { _id: id }, update: { $set: { position: i + 1 } } } })));
     return this.listTasks(moduleId, 'open', null, 2000);
+  }
+
+  async savePushSubscription(sub: unknown): Promise<PushSubscriptionData> {
+    const s = cleanPushSubscription(sub);
+    await this.push.updateOne(
+      { _id: s.endpoint },
+      { $set: { keys: s.keys }, $setOnInsert: { created_at: now() } },
+      { upsert: true },
+    );
+    return s;
+  }
+
+  async deletePushSubscription(endpoint: string): Promise<void> {
+    await this.push.deleteOne({ _id: String(endpoint) });
+  }
+
+  async listPushSubscriptions(): Promise<PushSubscriptionData[]> {
+    return (await this.push.find().sort({ created_at: 1 }).toArray()).map((d) => ({ endpoint: d._id, keys: d.keys }));
   }
 
   async reorderModules(ids: unknown): Promise<Module[]> {

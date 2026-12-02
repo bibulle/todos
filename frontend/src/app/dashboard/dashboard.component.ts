@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DueDatePipe, localDay } from '../due-date.pipe';
 import type { Module, Task } from '../models';
+import { PushService } from '../push.service';
 import { StoreService } from '../store.service';
 import { ModuleDialogComponent } from './module-dialog.component';
 import { ModulePanelComponent } from './module-panel.component';
@@ -123,6 +124,19 @@ const SOON_DAYS = 7;
           Dernière synchro : {{ d | date: 'HH:mm:ss' }}
         }
         — <button type="button" class="linkish" (click)="store.refresh()">Actualiser</button>
+        @switch (push.state()) {
+          @case ('off') {
+            — <button type="button" class="linkish" data-test="push-on" [disabled]="push.busy()" (click)="push.enable()"
+              title="Notification chaque jour vers {{ push.hour() }} h : tâches en retard, du jour et du lendemain">Activer les rappels</button>
+          }
+          @case ('on') {
+            — <button type="button" class="linkish" data-test="push-off" [disabled]="push.busy()" (click)="push.disable()"
+              title="Rappels chaque jour vers {{ push.hour() }} h sur cet appareil">Rappels activés (désactiver)</button>
+          }
+          @case ('denied') {
+            — <span title="Autoriser les notifications pour ce site dans le navigateur">Notifications bloquées</span>
+          }
+        }
         — <button type="button" class="linkish" (click)="store.logout()">Se déconnecter</button>
       </footer>
     </div>
@@ -137,6 +151,7 @@ const SOON_DAYS = 7;
 })
 export class DashboardComponent {
   protected readonly store = inject(StoreService);
+  protected readonly push = inject(PushService);
   protected readonly today = new Date();
   protected readonly refreshSeconds = REFRESH_MS / 1000;
 
@@ -184,6 +199,7 @@ export class DashboardComponent {
       document.removeEventListener('visibilitychange', onVisible);
     });
     void this.loadArchived();
+    void this.push.init();
   }
 
   protected dropModule(e: CdkDragDrop<unknown>): void {

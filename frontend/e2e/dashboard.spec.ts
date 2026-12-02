@@ -237,3 +237,54 @@ test('nouvelle version déployée : bandeau puis rechargement (#43)', async ({ p
   await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
   await expect(page.locator('.update-banner')).toHaveCount(0);
 });
+
+test('rappels : activer puis désactiver sur cet appareil quand le serveur a des clés VAPID (#30)', async ({ page }) => {
+  // API Web Push simulée : le comportement réel dépend du navigateur (service worker en https seulement,
+  // Chromium headless sans service de push…) ; on teste ici la logique de l'appli et le serveur.
+  await page.addInitScript(() => {
+    let current: { endpoint: string; toJSON(): object; unsubscribe(): Promise<boolean> } | null = null;
+    const pushManager = {
+      getSubscription: async () => current,
+      subscribe: async () => {
+        current = {
+          endpoint: 'https://push.example.com/e2e',
+          toJSON: () => ({ endpoint: 'https://push.example.com/e2e', keys: { p256dh: 'p256dh-e2e', auth: 'auth-e2e' } }),
+          unsubscribe: async () => ((current = null), true),
+        };
+        return current;
+      },
+    };
+    const reg = { pushManager };
+    Object.defineProperty(window, 'PushManager', { value: function PushManager() {}, configurable: true });
+    Object.defineProperty(window, 'Notification', {
+      value: Object.assign(function Notification() {}, { permission: 'default', requestPermission: async () => 'granted' }),
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: async () => (current ? reg : undefined), register: async () => reg, ready: Promise.resolve(reg) },
+      configurable: true,
+    });
+  });
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  const on = page.getByRole('button', { name: 'Activer les rappels' });
+  await expect(on).toBeVisible();
+  await expect(on).toHaveAttribute('title', /vers 9 h/);
+
+  await on.click();
+  const off = page.getByRole('button', { name: 'Rappels activés (désactiver)' });
+  await expect(off).toBeVisible();
+  // l'abonnement est enregistré côté serveur : le réenvoyer est accepté (mise à jour)
+  const again = await page.evaluate(() =>
+    fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: { endpoint: 'https://push.example.com/e2e', keys: { p256dh: 'p256dh-e2e', auth: 'auth-e2e' } } }),
+    }).then((r) => r.status),
+  );
+  expect(again).toBe(201);
+
+  await off.click();
+  await expect(on).toBeVisible();
+});
