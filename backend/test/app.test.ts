@@ -202,6 +202,31 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       for (const id of [a, b, c]) await call('delete_task', { task_id: id });
     });
 
+    it('checklist par l’API et par le MCP (#23)', async () => {
+      const elec = (await agent.get('/api/modules')).body.find((m: { name: string }) => m.name === 'Électronique');
+      const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'Tableau électrique' })).body;
+      const patched = (await agent.patch(`/api/tasks/${t.id}`).send({ checklist: [{ text: 'Couper le courant', done: false }] })).body;
+      expect(patched.checklist).toEqual([{ text: 'Couper le courant', done: false }]);
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ checklist: 'x' })).status).toBe(400);
+
+      const added = JSON.parse((await call('add_checklist_items', { task_id: t.id, items: ['Poser le disjoncteur', 'Tester'] })).content[0].text);
+      expect(added.checklist.map((c: { index: number; text: string }) => `${c.index}:${c.text}`)).toEqual([
+        '0:Couper le courant',
+        '1:Poser le disjoncteur',
+        '2:Tester',
+      ]);
+      const byText = JSON.parse((await call('check_checklist_item', { task_id: t.id, text: 'poser' })).content[0].text);
+      expect(byText.checklist[1].done).toBe(true);
+      const byIndex = JSON.parse((await call('check_checklist_item', { task_id: t.id, index: 1, done: false })).content[0].text);
+      expect(byIndex.checklist[1].done).toBe(false);
+      const missing = await call('check_checklist_item', { task_id: t.id, text: 'inconnue' });
+      expect(missing.isError).toBe(true);
+      expect(missing.content[0].text).toContain('0: Couper le courant');
+      const cleared = JSON.parse((await call('update_task', { task_id: t.id, checklist: [] })).content[0].text);
+      expect(cleared.checklist).toBeUndefined();
+      await agent.delete(`/api/tasks/${t.id}`);
+    });
+
     it('due_before par l’API et par le MCP (#26)', async () => {
       const elec = (await agent.get('/api/modules')).body.find((m: { name: string }) => m.name === 'Électronique');
       const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'Échéance proche', due_date: '2000-01-01' })).body;
@@ -308,6 +333,24 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       await mem.reorderModules(before);
     });
 
+    it('enregistre, remplace et valide la checklist (#23)', async () => {
+      const m = await mem.createModule('Étapes');
+      const t = await mem.createTask(m.id, 'Barrière');
+      expect(t.checklist).toEqual([]);
+      const u = await mem.updateTask(t.id, { checklist: [{ text: ' Poteaux ', done: true }, 'Grillage'] });
+      expect(u.checklist).toEqual([
+        { text: 'Poteaux', done: true },
+        { text: 'Grillage', done: false },
+      ]);
+      expect((await mem.getTask(t.id)).checklist).toHaveLength(2);
+      expect((await mem.listTasks(m.id))[0].checklist).toHaveLength(2);
+      await expect(async () => mem.updateTask(t.id, { checklist: 'pas une liste' })).rejects.toThrow('liste');
+      await expect(async () => mem.updateTask(t.id, { checklist: [{ text: '' }] })).rejects.toThrow('obligatoire');
+      await expect(async () => mem.updateTask(t.id, { checklist: [{ text: 'x', done: 'oui' }] })).rejects.toThrow('true ou false');
+      await expect(async () => mem.updateTask(t.id, { checklist: Array.from({ length: 51 }, (_, i) => `e${i}`) })).rejects.toThrow('50');
+      expect((await mem.updateTask(t.id, { checklist: [] })).checklist).toEqual([]);
+    });
+
     it('filtre les tâches par échéance maximale (#26)', async () => {
       const m = await mem.createModule('Échéances');
       const late = await mem.createTask(m.id, 'en retard', '', '2020-01-01');
@@ -384,6 +427,13 @@ describe('migration SQLite', () => {
     expect(db.reorderTasks(1, [1])[0].position).toBe(1);
     db.close();
   });
+
+  it('ajoute la colonne checklist à une base créée avant les checklists', () => {
+    const db = new Db(oldDb('avant-checklist.db'));
+    expect(db.getTask(1).checklist).toEqual([]);
+    expect(db.updateTask(1, { checklist: ['a'] }).checklist).toEqual([{ text: 'a', done: false }]);
+    db.close();
+  });
 });
 
 describe('choix du stockage et import SQLite → MongoDB', () => {
@@ -401,6 +451,7 @@ describe('choix du stockage et import SQLite → MongoDB', () => {
     sqlite.updateModule(sqlite.findModule('Archivé').id, { archived: true });
     const t1 = sqlite.createTask(elec.id, 'Mesurer les câbles', 'salle de bain', '2026-12-24');
     const t2 = sqlite.createTask(elec.id, 'Choisir les presse-étoupe');
+    sqlite.updateTask(t1.id, { checklist: [{ text: 'mètre ruban', done: true }] });
     sqlite.updateTask(t2.id, { done: true });
     sqlite.close();
 
@@ -411,6 +462,7 @@ describe('choix du stockage et import SQLite → MongoDB', () => {
     expect(store.kind).toBe('mongo');
     expect(await store.getTask(t1.id)).toMatchObject({ title: 'Mesurer les câbles', notes: 'salle de bain', due_date: '2026-12-24', module_name: 'Électronique' });
     expect((await store.getTask(t2.id)).done).toBe(true);
+    expect((await store.getTask(t1.id)).checklist).toEqual([{ text: 'mètre ruban', done: true }]);
     expect((await store.listModules(true)).map((x) => [x.name, x.archived])).toEqual([
       ['Électronique', false],
       ['Archivé', true],
