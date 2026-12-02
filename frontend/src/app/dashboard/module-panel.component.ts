@@ -41,6 +41,17 @@ import { StoreService } from '../store.service';
         <div class="task-item">
           <button type="button" class="task-check" (click)="store.setDone(t, true)" [attr.aria-label]="'Terminer ' + t.title"></button>
           <button type="button" class="task-text" (click)="openTask.emit(t)">{{ t.title }}</button>
+          <button
+            type="button"
+            class="task-pin"
+            [class.on]="t.pinned"
+            (click)="store.setPinned(t, !t.pinned)"
+            [attr.aria-pressed]="t.pinned"
+            [attr.aria-label]="(t.pinned ? 'Désépingler ' : 'Épingler ') + t.title"
+            [title]="t.pinned ? 'Désépingler' : 'Épingler en tête'"
+          >
+            {{ t.pinned ? '★' : '☆' }}
+          </button>
           @if (t.due_date) {
             <span class="task-due" [class.late]="(t.due_date | dueDate).late">{{ (t.due_date | dueDate).label }}</span>
           }

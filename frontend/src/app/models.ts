@@ -19,11 +19,12 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  pinned: boolean;
   created_at: string;
   updated_at: string;
   module_name: string;
   module_icon: string;
 }
 
-export type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'due_date' | 'module_id' | 'done'>>;
+export type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'due_date' | 'module_id' | 'done' | 'pinned'>>;
 export type ModulePatch = Partial<Pick<Module, 'name' | 'description' | 'icon' | 'color' | 'archived' | 'position'>>;
