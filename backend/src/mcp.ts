@@ -11,6 +11,7 @@ Bricolage, Home Assistant…).
 - Si le module d'une nouvelle tâche est ambigu, demander à l'utilisateur plutôt que deviner.
 - Pour retrouver une tâche à partir d'une description, utiliser list_tasks avec query.
 - Ne créer un module que si l'utilisateur le demande explicitement.
+- « Mets X en premier / avant Y » → move_task ; « affiche Cabane en premier » → reorder_modules.
 `;
 
 const moduleRef = z.string().describe('Nom du module (ex. « Électronique ») ou son id');
@@ -122,6 +123,47 @@ export function buildMcpServer(db: Store, version: string): McpServer {
       if (module) fields.module_id = (await db.findModule(module)).id;
       if (due_date != null) fields.due_date = due_date;
       return slimTask(await db.updateTask(task_id, fields));
+    }),
+  );
+
+  mcp.registerTool(
+    'move_task',
+    {
+      description:
+        "Déplace une tâche ouverte dans l'ordre de son module (comme le glisser-déposer) : position 1 = en tête. Les autres tâches gardent leur ordre relatif.",
+      inputSchema: {
+        task_id: taskId,
+        position: z.number().int().min(1).describe('Nouvelle place, 1 = première ; au-delà du nombre de tâches = dernière'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    friendly(async ({ task_id, position }) => {
+      const t = await db.getTask(task_id);
+      if (t.done) throw new ValidationError('Seules les tâches ouvertes peuvent être déplacées.');
+      const ids = (await db.listTasks(t.module_id, 'open', null, 2000)).map((x) => x.id).filter((id) => id !== t.id);
+      ids.splice(Math.min(position - 1, ids.length), 0, t.id);
+      return (await db.reorderTasks(t.module_id, ids)).map(slimTask);
+    }),
+  );
+
+  mcp.registerTool(
+    'reorder_modules',
+    {
+      description:
+        "Change l'ordre d'affichage des modules. Donne les modules (noms ou ids) dans l'ordre voulu ; ceux non cités restent après, dans leur ordre actuel.",
+      inputSchema: {
+        modules: z.array(z.string()).min(1).describe('Modules dans le nouvel ordre, ex. ["Cabane", "Électronique"]'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    friendly(async ({ modules }) => {
+      const first: number[] = [];
+      for (const ref of modules) {
+        const id = (await db.findModule(ref)).id;
+        if (!first.includes(id)) first.push(id);
+      }
+      const rest = (await db.listModules(true)).map((m) => m.id).filter((id) => !first.includes(id));
+      return (await db.reorderModules([...first, ...rest])).filter((m) => !m.archived).map(slimModule);
     }),
   );
 

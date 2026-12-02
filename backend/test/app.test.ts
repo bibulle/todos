@@ -176,6 +176,32 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       await agent.delete(`/api/tasks/${t2.id}`);
     });
 
+    it('move_task et reorder_modules par le MCP (#24)', async () => {
+      const ids = async () => (await call('list_tasks', { module: 'Bricolage' })).structuredContent.result.map((t: { id: number }) => t.id);
+      const mk = async (title: string) => JSON.parse((await call('add_task', { module: 'Bricolage', title })).content[0].text).id as number;
+      const a = await mk('m-un');
+      const b = await mk('m-deux');
+      const c = await mk('m-trois');
+      const start = await ids();
+      const moved = (await call('move_task', { task_id: c, position: 1 })).structuredContent.result;
+      expect(moved[0].id).toBe(c);
+      expect(await ids()).toEqual([c, ...start.filter((id: number) => id !== c)]);
+      await call('move_task', { task_id: c, position: 999 });
+      expect((await ids()).at(-1)).toBe(c);
+      await call('complete_task', { task_id: a });
+      const err = await call('move_task', { task_id: a, position: 1 });
+      expect(err.isError).toBe(true);
+      expect(err.content[0].text).toContain('ouvertes');
+
+      const before = (await call('list_modules')).structuredContent.result.map((m: { name: string }) => m.name);
+      const last = before.at(-1);
+      const after = (await call('reorder_modules', { modules: [last] })).structuredContent.result.map((m: { name: string }) => m.name);
+      expect(after).toEqual([last, ...before.slice(0, -1)]);
+      expect((await call('reorder_modules', { modules: ['Inconnu'] })).isError).toBe(true);
+      await call('reorder_modules', { modules: before });
+      for (const id of [a, b, c]) await call('delete_task', { task_id: id });
+    });
+
     it('update_task moves and reopen_task reopens', async () => {
       const t = JSON.parse((await call('add_task', { module: 'electronique', title: 'Tester' })).content[0].text);
       await call('update_module', { module: 'Bricolage', archived: false });
