@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 export interface Config {
   appPassword: string;
   mcpToken: string;
+  /** Jeton d'API (Home Assistant, scripts) : `Authorization: Bearer <API_TOKEN>` sur /api/*. Vide = désactivé */
+  apiToken: string;
   secretKey: string;
   cookieSecure: boolean;
   dbPath: string;
@@ -56,6 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     appPassword: env.APP_PASSWORD ?? '',
     mcpToken: env.MCP_TOKEN ?? '',
+    apiToken: env.API_TOKEN ?? '',
     secretKey,
     cookieSecure: (env.COOKIE_SECURE ?? 'true').toLowerCase() !== 'false',
     dbPath: env.DB_PATH ?? '/data/todos.db',
