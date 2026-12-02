@@ -10,6 +10,7 @@ import {
   MAX_NOTES,
   MAX_TITLE,
   type Module,
+  type ListOptions,
   type ModuleFields,
   NotFoundError,
   type Store,
@@ -208,7 +209,13 @@ export class MongoStore implements Store {
     return toTask(t, await this.moduleDoc(t.module_id));
   }
 
-  async listTasks(moduleId: number | null = null, status = 'open', query: string | null = null, limit = 500): Promise<Task[]> {
+  async listTasks(
+    moduleId: number | null = null,
+    status = 'open',
+    query: string | null = null,
+    limit = 500,
+    opts: ListOptions = {},
+  ): Promise<Task[]> {
     const match: Document = {};
     if (moduleId != null) match.module_id = moduleId;
     if (status === 'open') match.done = false;
@@ -218,6 +225,8 @@ export class MongoStore implements Store {
       const rx = { $regex: escapeRegex(query), $options: 'i' };
       match.$or = [{ title: rx }, { notes: rx }];
     }
+    const dueBefore = opts.dueBefore ? checkDate(opts.dueBefore) : null;
+    if (dueBefore) match.due_date = { $ne: null, $lte: dueBefore };
     const sort: Document =
       status === 'done' ? { done_at: -1, _id: 1 } : { done: 1, _nodue: 1, due_date: 1, created_at: 1, _id: 1 };
     const lim = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 500;

@@ -148,7 +148,9 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
       const q = req.query;
       const moduleId = q.module_id ? Number(q.module_id) : null;
       if (moduleId !== null && !Number.isInteger(moduleId)) throw new ValidationError('module_id invalide');
-      return db.listTasks(moduleId, String(q.status ?? 'open'), q.q ? String(q.q) : null, Number(q.limit ?? 500));
+      return db.listTasks(moduleId, String(q.status ?? 'open'), q.q ? String(q.q) : null, Number(q.limit ?? 500), {
+        dueBefore: q.due_before ? String(q.due_before) : null,
+      });
     }),
   );
   r.post(
