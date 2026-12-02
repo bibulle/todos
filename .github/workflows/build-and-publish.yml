@@ -22,9 +22,10 @@ env:
   K8S_FILE: todos/30-deployment.yaml
 
 jobs:
-  # ── Tests ───────────────────────────────────────────────────────────────────
-  test:
-    name: Run tests
+  # ── Tests (jobs en parallèle, #42) ───────────────────────────────────────────
+  # Backend, frontend et e2e tournent en même temps ; « Run tests » les regroupe pour la suite.
+  test-backend:
+    name: Tests backend (SQLite + MongoDB)
     runs-on: ubuntu-latest
     # Les tests tournent sur SQLite et sur MongoDB (ce conteneur) ; sans MONGO_TEST_URL, ils lancent
     # un mongod temporaire via mongodb-memory-server.
@@ -41,15 +42,53 @@ jobs:
       MONGOMS_DISABLE_POSTINSTALL: '1'
     steps:
       - uses: actions/checkout@v6
-
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: 'npm'
+      - run: npm ci
+      - run: npm run build --workspace=backend
+      - run: npm test --workspace=backend
 
+  test-frontend:
+    name: Tests frontend
+    runs-on: ubuntu-latest
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test --workspace=frontend
+
+  e2e:
+    name: Démarrage serveur + e2e (SQLite + MongoDB)
+    runs-on: ubuntu-latest
+    # Image Playwright officielle : navigateurs et dépendances système déjà installés (plus d'apt-get).
+    # Garder sa version alignée sur @playwright/test (frontend/package.json, version exacte).
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
+    services:
+      mongo:
+        image: mongo:8
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: '1'
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      # Sans effet si l'image contient déjà ce navigateur ; le télécharge sinon (version décalée).
+      - run: npx --workspace=frontend playwright install chromium
 
       - name: Server starts without error
         env:
@@ -59,27 +98,37 @@ jobs:
           SECRET_KEY: ci
         run: |
           npm run start:api &
-          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
+          for i in $(seq 1 20); do node -e "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0; sleep 1; done
           echo "Le serveur n'a pas démarré" && exit 1
 
       - name: Server starts without error (MongoDB, avec import SQLite)
         env:
           PORT: 8001
           DB_PATH: /tmp/ci.db
-          MONGO_URL: mongodb://127.0.0.1:27017/todos_ci
+          MONGO_URL: mongodb://mongo:27017/todos_ci
           APP_PASSWORD: ci
           MCP_TOKEN: ci
           SECRET_KEY: ci
         run: |
           npm run start:api > /tmp/mongo-server.log 2>&1 &
-          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8001/healthz && cat /tmp/mongo-server.log && exit 0; sleep 1; done
+          for i in $(seq 1 30); do node -e "fetch('http://127.0.0.1:8001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && cat /tmp/mongo-server.log && exit 0; sleep 1; done
           cat /tmp/mongo-server.log; echo "Le serveur (Mongo) n'a pas démarré" && exit 1
 
       - name: E2E tests (Playwright, SQLite puis MongoDB)
         run: |
-          npx --workspace=frontend playwright install --with-deps chromium
           npm run test:e2e
-          E2E_MONGO_URL=mongodb://127.0.0.1:27017 npm run test:e2e
+          E2E_MONGO_URL=mongodb://mongo:27017 npm run test:e2e
+
+  test:
+    name: Run tests
+    needs: [test-backend, test-frontend, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tous les tests sont verts
+        run: |
+          echo "backend=${{ needs.test-backend.result }} frontend=${{ needs.test-frontend.result }} e2e=${{ needs.e2e.result }}"
+          [ "${{ needs.test-backend.result }}" = success ] && [ "${{ needs.test-frontend.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]
 
   # ── Release (release-please) ────────────────────────────────────────────────
   release:
@@ -98,10 +147,12 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # ── Build Docker (vérification sur PR, publication sur release) ─────────────
+  # Sur PR : construit en parallèle des tests (rien n'est publié). Sur master : seulement après les tests
+  # et si release-please vient de créer une release.
   build-and-push:
     name: Build Docker image
-    needs: [test, release]
-    if: ${{ always() && needs.test.result == 'success' && (github.event_name == 'pull_request' || needs.release.outputs.release_created == 'true') }}
+    needs: [release]
+    if: ${{ always() && (github.event_name == 'pull_request' || needs.release.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
     env:
       dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}

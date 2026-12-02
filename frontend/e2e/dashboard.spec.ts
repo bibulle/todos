@@ -212,4 +212,27 @@ test('nouvelle version déployée : bandeau puis rechargement (#43)', async ({ p
   await reload;
   await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
   await expect(page.locator('.update-banner')).toHaveCount(0);
+
+test('les notes sont affichées en Markdown à la réouverture (#28)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Notes');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Notes"]');
+  await panel.getByPlaceholder('Nouvelle tâche…').fill('Câblage');
+  await panel.getByRole('button', { name: 'Ajouter' }).click();
+
+  await panel.getByRole('button', { name: 'Câblage', exact: true }).click();
+  await page.locator('dialog textarea[name=notes]').fill('**Section** 2,5 mm²\n\n- disjoncteur 20 A\n\n[schéma](https://example.com)');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await panel.getByRole('button', { name: 'Câblage', exact: true }).click();
+  const md = page.locator('dialog .markdown');
+  await expect(md.locator('strong')).toHaveText('Section');
+  await expect(md.locator('li')).toHaveText('disjoncteur 20 A');
+  await expect(md.getByRole('link', { name: 'schéma' })).toHaveAttribute('target', '_blank');
+  await page.locator('dialog').getByRole('button', { name: 'Modifier', exact: true }).click();
+  await expect(page.locator('dialog textarea[name=notes]')).toHaveValue(/\*\*Section\*\*/);
 });

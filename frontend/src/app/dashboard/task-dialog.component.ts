@@ -1,6 +1,8 @@
 import { Component, type OnInit, type ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import type { ChecklistItem, Module, Task } from '../models';
+import { renderMarkdown } from '../markdown';
 import { StoreService } from '../store.service';
 
 @Component({
@@ -14,9 +16,30 @@ import { StoreService } from '../store.service';
           <button type="button" class="icon-btn" (click)="dlg.close()" aria-label="Fermer">✕</button>
         </header>
         <label>Titre<input class="field" name="title" required maxlength="300" [(ngModel)]="title" /></label>
-        <label
-          >Notes<textarea class="field" name="notes" rows="6" maxlength="20000" placeholder="Détails, liens, mesures…" [(ngModel)]="notes"></textarea>
-        </label>
+        @if (editNotes || !notes.trim()) {
+          <label
+            >Notes
+            <textarea
+              class="field"
+              name="notes"
+              rows="6"
+              maxlength="20000"
+              placeholder="Détails, liens, mesures… (Markdown : **gras**, - liste, [lien](https://…))"
+              [(ngModel)]="notes"
+            ></textarea>
+          </label>
+          @if (notes.trim()) {
+            <button type="button" class="linkish notes-toggle" (click)="editNotes = false">Aperçu</button>
+          }
+        } @else {
+          <div class="notes-view">
+            <div class="notes-head">
+              <span class="notes-label">Notes</span>
+              <button type="button" class="linkish" (click)="editNotes = true">Modifier</button>
+            </div>
+            <div class="markdown" [innerHTML]="notesHtml()" (dblclick)="editNotes = true"></div>
+          </div>
+        }
         <fieldset class="checklist">
           <legend>Étapes{{ checklist.length ? ' — ' + doneCount() + '/' + checklist.length : '' }}</legend>
           @for (c of checklist; track $index; let i = $index) {
@@ -78,6 +101,15 @@ export class TaskDialogComponent implements OnInit {
   protected readonly busy = signal(false);
   protected title = '';
   protected notes = '';
+  /** Notes en édition (sinon rendu Markdown) ; une tâche sans notes s'ouvre directement en édition. */
+  protected editNotes = false;
+
+  private readonly sanitizer = inject(DomSanitizer);
+
+  /** Déjà nettoyé par DOMPurify (renderMarkdown) ; le nettoyeur d'Angular retirerait les cases à cocher. */
+  protected notesHtml(): SafeHtml {
+    return this.sanitizer.bypassSecurityTrustHtml(renderMarkdown(this.notes));
+  }
   protected due = '';
   protected moduleId = 0;
   protected checklist: ChecklistItem[] = [];
