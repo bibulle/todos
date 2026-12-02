@@ -116,3 +116,24 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
   await page.reload();
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
 });
+
+test('épingler une tâche la fait passer en tête du panneau (#25)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Piscine');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Piscine"]');
+  for (const t of ['Contrôler le sel', 'Nettoyer le filtre']) {
+    await panel.getByPlaceholder('Nouvelle tâche…').fill(t);
+    await panel.getByRole('button', { name: 'Ajouter' }).click();
+    await expect(panel.getByText(t)).toBeVisible();
+  }
+  await expect(panel.locator('.task-text').first()).toHaveText('Contrôler le sel');
+
+  await panel.getByRole('button', { name: 'Épingler Nettoyer le filtre' }).click();
+  await expect(panel.locator('.task-text').first()).toHaveText('Nettoyer le filtre');
+  await expect(panel.getByRole('button', { name: 'Désépingler Nettoyer le filtre' })).toHaveAttribute('aria-pressed', 'true');
+});

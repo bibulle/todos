@@ -202,6 +202,24 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       for (const id of [a, b, c]) await call('delete_task', { task_id: id });
     });
 
+    it('épinglage par l’API et par le MCP (#25)', async () => {
+      const mods = (await agent.get('/api/modules')).body;
+      const elec = mods.find((m: { name: string }) => m.name === 'Électronique');
+      const t = (await agent.post('/api/tasks').send({ module_id: elec.id, title: 'À épingler' })).body;
+      expect(t.pinned).toBe(false);
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ pinned: true })).body.pinned).toBe(true);
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ pinned: 'false' })).body.pinned).toBe(false);
+      expect((await agent.patch(`/api/tasks/${t.id}`).send({ pinned: 'oui' })).status).toBe(400);
+      const viaMcp = JSON.parse((await call('add_task', { module: 'electronique', title: 'Épinglée par Claude', pinned: true })).content[0].text);
+      expect(viaMcp.pinned).toBe(true);
+      const first = (await call('list_tasks', { module: 'electronique' })).structuredContent.result[0];
+      expect(first.id).toBe(viaMcp.id);
+      const unpinned = JSON.parse((await call('update_task', { task_id: viaMcp.id, pinned: false })).content[0].text);
+      expect(unpinned.pinned).toBeUndefined();
+      await call('delete_task', { task_id: viaMcp.id });
+      await agent.delete(`/api/tasks/${t.id}`);
+    });
+
     it('update_task moves and reopen_task reopens', async () => {
       const t = JSON.parse((await call('add_task', { module: 'electronique', title: 'Tester' })).content[0].text);
       await call('update_module', { module: 'Bricolage', archived: false });
@@ -279,6 +297,29 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
       await mem.reorderModules(before);
     });
 
+    it('épingle une tâche en tête de son module (#25)', async () => {
+      const m = await mem.createModule('Épingles');
+      const a = await mem.createTask(m.id, 'urgent un jour', '', '2030-01-01');
+      const b = await mem.createTask(m.id, 'sans échéance');
+      expect(a.pinned).toBe(false);
+      const pinned = await mem.updateTask(b.id, { pinned: true });
+      expect(pinned.pinned).toBe(true);
+      expect((await mem.listTasks(m.id)).map((t) => t.id)).toEqual([b.id, a.id]);
+      await mem.updateTask(b.id, { pinned: false });
+      expect((await mem.listTasks(m.id)).map((t) => t.id)).toEqual([a.id, b.id]);
+      await expect(async () => mem.updateTask(b.id, { pinned: 'peut-être' as unknown as boolean })).rejects.toThrow('true ou false');
+    });
+
+    it('les tâches épinglées restent en tête, l’ordre manuel s’applique ensuite (#24 + #25)', async () => {
+      const m = await mem.createModule('Épingle et ordre');
+      const a = await mem.createTask(m.id, 'a');
+      const b = await mem.createTask(m.id, 'b');
+      const c = await mem.createTask(m.id, 'c');
+      await mem.updateTask(c.id, { pinned: true });
+      await mem.reorderTasks(m.id, [b.id, a.id, c.id]);
+      expect((await mem.listTasks(m.id)).map((t) => t.id)).toEqual([c.id, b.id, a.id]);
+    });
+
     it('deleting a module deletes its tasks', async () => {
       const m = await mem.createModule('Éphémère');
       const t = await mem.createTask(m.id, 'à disparaître');
@@ -288,9 +329,10 @@ describe.each(Object.keys(backends) as (keyof typeof backends)[])('stockage %s',
   });
 });
 
-describe('migration SQLite (position des tâches)', () => {
-  it('ajoute la colonne position à une base créée avant le glisser-déposer', () => {
-    const path = join(dir, 'avant-position.db');
+describe('migration SQLite', () => {
+  /** Base au schéma d'origine (avant les colonnes ajoutées par Db.migrate()). */
+  function oldDb(name: string): string {
+    const path = join(dir, name);
     const old = new DatabaseSync(path);
     old.exec(`CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
         icon TEXT NOT NULL DEFAULT '📁', color TEXT NOT NULL DEFAULT '#0f766e', position INTEGER NOT NULL DEFAULT 0,
@@ -301,7 +343,18 @@ describe('migration SQLite (position des tâches)', () => {
       INSERT INTO modules (name, created_at) VALUES ('Vieux', '2026-01-01T00:00:00+00:00');
       INSERT INTO tasks (module_id, title, created_at, updated_at) VALUES (1, 'ancienne tâche', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00');`);
     old.close();
-    const db = new Db(path);
+    return path;
+  }
+
+  it('ajoute la colonne pinned à une base créée avant l’épinglage', () => {
+    const db = new Db(oldDb('ancienne.db'));
+    expect(db.getTask(1)).toMatchObject({ title: 'ancienne tâche', pinned: false });
+    expect(db.updateTask(1, { pinned: true }).pinned).toBe(true);
+    db.close();
+  });
+
+  it('ajoute la colonne position à une base créée avant le glisser-déposer', () => {
+    const db = new Db(oldDb('avant-position.db'));
     expect(db.getTask(1).position).toBe(0);
     expect(db.reorderTasks(1, [1])[0].position).toBe(1);
     db.close();

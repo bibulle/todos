@@ -43,6 +43,9 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 | `SQLITE_JOURNAL_MODE` | `DELETE`          | `WAL` possible sur disque local               |
 | `COOKIE_SECURE`       | `true`            | `false` uniquement en local sans HTTPS        |
 | `PORT`                | `8000`            | Port HTTP                                     |
+| `LOGIN_MAX_FAILURES`  | `5`               | Échecs de connexion tolérés par IP avant blocage |
+| `LOGIN_GLOBAL_MAX_FAILURES` | `30`        | Échecs tolérés toutes IP confondues avant blocage général |
+| `LOGIN_WINDOW_MINUTES`| `15`              | Fenêtre de comptage et durée du blocage (réponse 429) |
 | `MONGO_URL`           | —                 | Si défini, stockage MongoDB au lieu de SQLite (ex. `mongodb://user:mdp@mongo:27017/todos?authSource=admin`) |
 | `MONGO_DB`            | celle de l'URL    | Nom de la base Mongo (à défaut : `todos`)     |
 | `MONGO_IMPORT_SQLITE` | `true`            | Au 1er démarrage sur un Mongo vide, importe la base SQLite `DB_PATH` si elle existe |
@@ -67,3 +70,9 @@ après merge sur `master`, une Release PR est ouverte ; une fois mergée, la CI 
 
 Secrets GitHub nécessaires (les mêmes que pour triumphs) : `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `ACTIONS_TOKEN`.
 Réglage du dépôt : *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
+
+## Sécurité de la connexion
+
+- Après `LOGIN_MAX_FAILURES` mots de passe faux depuis une même IP en `LOGIN_WINDOW_MINUTES` minutes, cette IP est bloquée (HTTP 429) pendant la même durée ; au-delà de `LOGIN_GLOBAL_MAX_FAILURES` échecs toutes IP confondues, la connexion est bloquée pour tout le monde. Une connexion réussie remet le compteur de l'IP à zéro. Compteurs en mémoire : ils repartent de zéro au redémarrage du pod.
+- Une session web dure 90 jours. Pour **révoquer toutes les sessions** (téléphone perdu, mot de passe compromis…), changer `SECRET_KEY` dans le secret `todos-secret` et redémarrer le pod.
+
