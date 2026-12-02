@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { APP_VERSION, isNewerBuild } from './version';
+
 import { renderMarkdown } from './markdown';
 import { StoreService } from './store.service';
 import { dueInfo, localDay } from './due-date.pipe';
@@ -113,7 +115,7 @@ describe('App', () => {
 
   it('affiche « À faire bientôt » avec les échéances dépassées et des 7 prochains jours (#26)', async () => {
     const fixture = TestBed.createComponent(App);
-    http.expectOne('/api/me').flush({ ok: true, version: '2.0.0' });
+    http.expectOne('/api/me').flush({ ok: true, version: APP_VERSION });
     await fixture.whenStable();
     http.expectOne('/api/modules').flush([mod()]);
     http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([
@@ -135,7 +137,7 @@ describe('App', () => {
 
   it('affiche un panneau par module avec ses tâches ouvertes', async () => {
     const fixture = TestBed.createComponent(App);
-    http.expectOne('/api/me').flush({ ok: true, version: '2.0.0' });
+    http.expectOne('/api/me').flush({ ok: true, version: APP_VERSION });
     await fixture.whenStable();
     http.expectOne('/api/modules').flush([
       mod(),
@@ -158,7 +160,8 @@ describe('App', () => {
     expect(panels[0].textContent).toContain('Mesurer les câbles');
     expect(panels[1].querySelector('.icon-emoji')?.textContent).toContain('🍳');
     expect(panels[1].textContent).toContain('Aucune tâche ouverte');
-    expect(el.querySelector('.meta')?.textContent).toContain('2.0.0');
+    expect(el.querySelector('.meta')?.textContent).toContain(APP_VERSION);
+    expect(el.querySelector('.update-banner')).toBeNull();
     // #23 : avancement de la checklist
     expect(panels[0].querySelector('.task-progress')?.textContent?.trim()).toBe('1/2');
     // #25 : étoile d'épinglage
@@ -179,6 +182,35 @@ describe('App', () => {
     http.expectOne('/api/modules').flush([mod()]);
     http.expectOne((r) => r.url === '/api/tasks').flush([task({ id: 3 }), task({ id: 1 }), task({ id: 2 })]);
     await done;
+  });
+
+  it('détecte une nouvelle version déployée et propose la mise à jour (#43)', async () => {
+    expect(isNewerBuild('9.9.9', '1.0.0')).toBe(true);
+    expect(isNewerBuild('1.0.0', '1.0.0')).toBe(false);
+    expect(isNewerBuild('dev', '1.0.0')).toBe(false);
+    expect(isNewerBuild(undefined, '1.0.0')).toBe(false);
+
+    const store = TestBed.inject(StoreService);
+    let reloaded = 0;
+    store.reloadPage = () => reloaded++;
+    const fixture = TestBed.createComponent(App);
+    http.expectOne('/api/me').flush({ ok: true, version: APP_VERSION });
+    await fixture.whenStable();
+    http.expectOne('/api/modules').flush([]);
+    http.expectOne((r) => r.url === '/api/tasks').flush([]);
+    http.match((r) => r.url === '/api/modules').forEach((r) => r.flush([]));
+    await new Promise((r) => setTimeout(r));
+
+    const check = store.checkVersion();
+    http.expectOne('/api/me').flush({ ok: true, version: '99.0.0' });
+    await check;
+    await fixture.whenStable();
+    const banner = (fixture.nativeElement as HTMLElement).querySelector('.update-banner');
+    expect(banner?.textContent).toContain('99.0.0');
+    expect(reloaded).toBe(0); // onglet visible : pas de rechargement imposé
+    (banner!.querySelector('button') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r));
+    expect(reloaded).toBe(1);
   });
 });
 
