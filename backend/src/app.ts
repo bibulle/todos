@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { Auth, COOKIE_NAME, SESSION_MAX_AGE } from './auth.js';
 import type { Config } from './config.js';
-import { Db, NotFoundError, type Store, ValidationError } from './db.js';
+import { Db, MAX_ATTACHMENT_BYTES, NotFoundError, type Store, ValidationError } from './db.js';
 import { buildMcpServer } from './mcp.js';
 import { LoginLimiter } from './ratelimit.js';
 
@@ -199,6 +199,48 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
     '/tasks/:id',
     api((req) => db.deleteTask(id(req))),
   );
+
+  // ── Pièces jointes (#27) : corps brut, type dans Content-Type, nom dans ?name= ──
+  r.get(
+    '/tasks/:id/attachments',
+    api((req) => db.listAttachments(id(req))),
+  );
+  r.post(
+    '/tasks/:id/attachments',
+    express.raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES }),
+    api(async (req, res) => {
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const a = await db.addAttachment(id(req), req.query.name, req.headers['content-type'], data);
+      res.status(201);
+      return a;
+    }),
+  );
+  r.get(
+    '/attachments/:id',
+    api(async (req, res) => {
+      const a = await db.getAttachment(id(req));
+      res.setHeader('Content-Type', a.mime);
+      res.setHeader('Content-Length', String(a.data.length));
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      res.end(a.data);
+    }),
+  );
+  r.delete(
+    '/attachments/:id',
+    api((req) => db.deleteAttachment(id(req))),
+  );
+
+  // Pièce jointe trop lourde → 413
+  r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if ((err as { type?: string })?.type === 'entity.too.large') {
+      res.status(413).json({ error: `Pièce jointe trop lourde (${MAX_ATTACHMENT_BYTES / 1024 / 1024} Mo max).` });
+      return;
+    }
+    next(err);
+  });
 
   // JSON invalide → 400
   r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {

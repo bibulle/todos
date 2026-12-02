@@ -447,7 +447,8 @@ button {
   color: var(--led);
   border-color: var(--led);
 }
-.dialog fieldset.checklist {
+.dialog fieldset.checklist,
+.dialog .attachments {
   border: 1px solid var(--line);
   border-radius: 3px;
   margin: 0;
@@ -456,7 +457,8 @@ button {
   flex-direction: column;
   gap: 6px;
 }
-.dialog fieldset.checklist legend {
+.dialog fieldset.checklist legend,
+.dialog .attachments .att-head {
   font-family: var(--mono);
   font-size: 0.7rem;
   color: var(--paper-dim);

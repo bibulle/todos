@@ -1,6 +1,6 @@
 // Stockage MongoDB : même comportement que la couche SQLite (db.ts), ids numériques conservés.
 import { existsSync } from 'node:fs';
-import { type Collection, type Db as MongoDb, type Document, MongoClient, MongoServerError } from 'mongodb';
+import { type Collection, GridFSBucket, type Db as MongoDb, type Document, MongoClient, MongoServerError } from 'mongodb';
 import {
   DEFAULT_COLOR,
   DEFAULT_ICON,
@@ -9,6 +9,9 @@ import {
   MAX_NAME,
   MAX_NOTES,
   MAX_TITLE,
+  type Attachment,
+  MAX_ATTACHMENTS_PER_TASK,
+  cleanAttachment,
   type Module,
   type ChecklistItem,
   type ListOptions,
@@ -82,6 +85,8 @@ export class MongoStore implements Store {
   private readonly modules: Collection<ModuleDoc>;
   private readonly tasks: Collection<TaskDoc>;
   private readonly counters: Collection<CounterDoc>;
+  /** Pièces jointes (#27) dans GridFS (bucket « attachments »), id numérique, métadonnées task_id/mime. */
+  private readonly files: GridFSBucket;
 
   private constructor(
     private readonly client: MongoClient,
@@ -90,6 +95,7 @@ export class MongoStore implements Store {
     this.modules = db.collection<ModuleDoc>('modules');
     this.tasks = db.collection<TaskDoc>('tasks');
     this.counters = db.collection<CounterDoc>('counters');
+    this.files = new GridFSBucket(db, { bucketName: 'attachments' });
   }
 
   /** Se connecte, crée les index. `dbName` par défaut : celui de l'URL, sinon « todos ». */
@@ -110,7 +116,7 @@ export class MongoStore implements Store {
     await this.db.command({ ping: 1 });
   }
 
-  private async nextId(name: 'modules' | 'tasks'): Promise<number> {
+  private async nextId(name: 'modules' | 'tasks' | 'attachments'): Promise<number> {
     const r = await this.counters.findOneAndUpdate(
       { _id: name },
       { $inc: { seq: 1 } },
@@ -207,6 +213,7 @@ export class MongoStore implements Store {
 
   async deleteModule(id: number): Promise<Module> {
     const m = await this.getModule(id);
+    await this.deleteAttachmentsOf((await this.tasks.find({ module_id: id }, { projection: { _id: 1 } }).toArray()).map((t) => t._id));
     await this.tasks.deleteMany({ module_id: id });
     await this.modules.deleteOne({ _id: id });
     return m;
@@ -323,7 +330,55 @@ export class MongoStore implements Store {
   async deleteTask(id: number): Promise<Task> {
     const t = await this.getTask(id);
     await this.tasks.deleteOne({ _id: id });
+    await this.deleteAttachmentsOf([id]);
     return t;
+  }
+
+  // ───────────────────────── Pièces jointes ─────────────────────────
+
+  async addAttachment(taskId: number, filename: unknown, mime: unknown, data: Buffer): Promise<Attachment> {
+    await this.getTask(taskId);
+    const a = cleanAttachment(filename, mime, data);
+    if ((await this.files.find({ 'metadata.task_id': taskId }).toArray()).length >= MAX_ATTACHMENTS_PER_TASK)
+      throw new ValidationError(`${MAX_ATTACHMENTS_PER_TASK} pièces jointes max par tâche.`);
+    const id = await this.nextId('attachments');
+    const created_at = now();
+    await new Promise<void>((ok, ko) => {
+      const up = this.files.openUploadStreamWithId(id as never, a.filename, { metadata: { task_id: taskId, mime: a.mime, created_at } });
+      up.once('finish', () => ok()).once('error', ko);
+      up.end(data);
+    });
+    return { id, task_id: taskId, filename: a.filename, mime: a.mime, size: data.length, created_at };
+  }
+
+  async listAttachments(taskId: number): Promise<Attachment[]> {
+    await this.getTask(taskId);
+    return (await this.files.find({ 'metadata.task_id': taskId }).sort({ _id: 1 }).toArray()).map(toAttachment);
+  }
+
+  async getAttachment(id: number): Promise<Attachment & { data: Buffer }> {
+    const meta = await this.attachmentMeta(id);
+    const chunks: Buffer[] = [];
+    for await (const c of this.files.openDownloadStream(id as never)) chunks.push(c as Buffer);
+    return { ...meta, data: Buffer.concat(chunks) };
+  }
+
+  async deleteAttachment(id: number): Promise<Attachment> {
+    const meta = await this.attachmentMeta(id);
+    await this.files.delete(id as never);
+    return meta;
+  }
+
+  private async attachmentMeta(id: number): Promise<Attachment> {
+    const f = (await this.files.find({ _id: id as never }).toArray())[0];
+    if (!f) throw new NotFoundError(`Pièce jointe ${id} introuvable.`);
+    return toAttachment(f);
+  }
+
+  private async deleteAttachmentsOf(taskIds: number[]): Promise<void> {
+    if (!taskIds.length) return;
+    for (const f of await this.files.find({ 'metadata.task_id': { $in: taskIds } }, { projection: { _id: 1 } }).toArray())
+      await this.files.delete(f._id);
   }
 
   // ───────────────────────── Import ─────────────────────────
@@ -390,4 +445,15 @@ export async function openStore(cfg: {
     }
   }
   return mongo;
+}
+
+function toAttachment(f: { _id: unknown; filename: string; length: number; metadata?: Document }): Attachment {
+  return {
+    id: Number(f._id),
+    task_id: Number(f.metadata?.task_id),
+    filename: f.filename,
+    mime: String(f.metadata?.mime ?? 'application/octet-stream'),
+    size: f.length,
+    created_at: String(f.metadata?.created_at ?? ''),
+  };
 }
