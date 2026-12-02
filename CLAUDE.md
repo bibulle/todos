@@ -25,6 +25,7 @@ npm ci
 npm run build                                   # build Angular (frontend/dist) + backend (backend/dist)
 npm test                                        # tests unitaires backend (vitest + supertest, API + MCP, sur SQLite ET MongoDB) et frontend (Angular/vitest)
                                                 #   MongoDB des tests : MONGO_TEST_URL si défini (CI, ou ton Mongo), sinon mongod temporaire via mongodb-memory-server
+npm run test:coverage                           # mêmes tests avec mesure de couverture (rapport texte + coverage/)
 npx --workspace=frontend playwright install chromium   # une fois
 npm run test:e2e                                # e2e Playwright (lance le vrai serveur sur une base jetable)
 DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok SECRET_KEY=dev COOKIE_SECURE=false \
@@ -54,6 +55,7 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 * Stockage : interface `Store` (`backend/src/db.ts`) avec deux implémentations de même comportement, `Db` (SQLite, par défaut) et `MongoStore` (`backend/src/mongo.ts`), choisie par `MONGO_URL`. Toute évolution du stockage doit être faite dans les deux, et les tests backend tournent sur les deux.
 * Nouveau champ de stockage : l'ajouter dans les deux implémentations ; côté SQLite, par `Db.migrate()` (`ALTER TABLE … ADD COLUMN` si absente) pour que les bases existantes soient mises à jour au démarrage ; côté Mongo, traiter le champ absent des anciens documents (ex. `pinned` absent = false, `checklist` absente = []).
 * MongoDB : ids numériques conservés (compteurs dans la collection `counters`) ; au premier démarrage sur un Mongo vide, la base SQLite `DB_PATH` est importée si elle existe (désactivable avec `MONGO_IMPORT_SQLITE=false`).
+* Prod : MongoDB uniquement (`REQUIRE_MONGO=true`, plus de volume `/data`) ; SQLite reste le stockage du dev local et des tests.
 * SQLite sur NFS : ne pas activer le journal WAL (incompatible NFS) ; un seul réplica, stratégie `Recreate`.
 * SQLite via le module natif `node:sqlite` (pas de dépendance native à compiler) ; schéma identique à l'ancienne version Python, une base existante est reprise telle quelle.
 * MCP : `@modelcontextprotocol/sdk` 1.x, transport Streamable HTTP **sans état** (un `McpServer` + un transport par requête, réponses JSON).
@@ -61,4 +63,5 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 * Frontend : Angular (composants standalone, signaux, sans zone.js). Le look « plan technique » (grille bleue, panneaux `MOD.xx`, police Architects Daughter) reprend l'ancien dashboard Google Sites ; les polices sont auto-hébergées via `@fontsource`.
 * Icône d'un module (champ `icon`, 40 caractères max) : un nom d'icône Material Icons Outlined (ex. `electrical_services`) est prioritaire ; sinon un nom connu (Électronique, Home Assistant, Bricolage, Satisfactory) garde son pictogramme « plan » (`frontend/src/app/icons.ts`) ; sinon l'emoji est affiché.
 * Pièces jointes (#27) : images et PDF, 10 Mo max, 20 par tâche ; SQLite = table `attachments` (BLOB, `ON DELETE CASCADE`), Mongo = GridFS bucket `attachments` (id numérique, `metadata.task_id`), supprimées avec la tâche ou le module. Photos réduites à 1600 px côté client (`attachments.component.ts`). L'import SQLite → Mongo ne reprend pas les pièces jointes.
-* Secrets (`APP_PASSWORD`, `MCP_TOKEN`, `SECRET_KEY`) : jamais dans le dépôt ; ils vivent dans le secret Kubernetes `todos-secret`.
+* Intégrations (Home Assistant…) : jeton `API_TOKEN` accepté sur `/api/*` en plus de la session, synthèse `GET /api/stats`, `POST /api/tasks` accepte `module` (nom) ; doc dans `docs/home-assistant.md`.
+* Secrets (`APP_PASSWORD`, `MCP_TOKEN`, `API_TOKEN`, `SECRET_KEY`) : jamais dans le dépôt ; ils vivent dans le secret Kubernetes `todos-secret`.

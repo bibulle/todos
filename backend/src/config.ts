@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 export interface Config {
   appPassword: string;
   mcpToken: string;
+  /** Jeton d'API (Home Assistant, scripts) : `Authorization: Bearer <API_TOKEN>` sur /api/*. Vide = désactivé */
+  apiToken: string;
   secretKey: string;
   cookieSecure: boolean;
   dbPath: string;
@@ -13,6 +15,8 @@ export interface Config {
   mongoDb: string;
   /** Au premier démarrage sur un Mongo vide, importer la base SQLite DB_PATH si elle existe */
   importSqlite: boolean;
+  /** Refuser de démarrer sans MONGO_URL (prod : ne jamais repartir sur une base SQLite vide) */
+  requireMongo: boolean;
   journalMode: string;
   staticDir: string | null;
   version: string;
@@ -48,12 +52,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     appPassword: env.APP_PASSWORD ?? '',
     mcpToken: env.MCP_TOKEN ?? '',
+    apiToken: env.API_TOKEN ?? '',
     secretKey,
     cookieSecure: (env.COOKIE_SECURE ?? 'true').toLowerCase() !== 'false',
     dbPath: env.DB_PATH ?? '/data/todos.db',
     mongoUrl: env.MONGO_URL ?? '',
     mongoDb: env.MONGO_DB ?? '',
     importSqlite: (env.MONGO_IMPORT_SQLITE ?? 'true').toLowerCase() !== 'false',
+    requireMongo: (env.REQUIRE_MONGO ?? 'false').toLowerCase() === 'true',
     journalMode: env.SQLITE_JOURNAL_MODE ?? 'DELETE',
     staticDir: env.STATIC_DIR ?? null,
     version: env.APP_VERSION ?? readVersion(),
