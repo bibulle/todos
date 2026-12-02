@@ -194,25 +194,6 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
 });
 
-test('nouvelle version déployée : bandeau puis rechargement (#43)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByPlaceholder('Mot de passe').fill('pw');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
-  await expect(page.locator('.update-banner')).toHaveCount(0);
-
-  // Le serveur annonce désormais une autre version.
-  await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, version: '99.0.0' } }));
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.locator('.update-banner')).toContainText('99.0.0');
-
-  await page.unroute('**/api/me');
-  const reload = page.waitForEvent('load');
-  await page.getByRole('button', { name: 'Mettre à jour' }).click();
-  await reload;
-  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
-  await expect(page.locator('.update-banner')).toHaveCount(0);
-
 test('les notes sont affichées en Markdown à la réouverture (#28)', async ({ page }) => {
   await page.goto('/');
   await page.getByPlaceholder('Mot de passe').fill('pw');
@@ -235,4 +216,24 @@ test('les notes sont affichées en Markdown à la réouverture (#28)', async ({ 
   await expect(md.getByRole('link', { name: 'schéma' })).toHaveAttribute('target', '_blank');
   await page.locator('dialog').getByRole('button', { name: 'Modifier', exact: true }).click();
   await expect(page.locator('dialog textarea[name=notes]')).toHaveValue(/\*\*Section\*\*/);
+});
+
+test('nouvelle version déployée : bandeau puis rechargement (#43)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+  await expect(page.locator('.update-banner')).toHaveCount(0);
+
+  // Le serveur annonce désormais une autre version.
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, version: '99.0.0' } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.update-banner')).toContainText('99.0.0');
+
+  await page.unroute('**/api/me');
+  const reload = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Mettre à jour' }).click();
+  await reload;
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+  await expect(page.locator('.update-banner')).toHaveCount(0);
 });
