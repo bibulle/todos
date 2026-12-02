@@ -25,6 +25,7 @@ npm ci
 npm run build                                   # build Angular (frontend/dist) + backend (backend/dist)
 npm test                                        # tests unitaires backend (vitest + supertest, API + MCP, sur SQLite ET MongoDB) et frontend (Angular/vitest)
                                                 #   MongoDB des tests : MONGO_TEST_URL si défini (CI, ou ton Mongo), sinon mongod temporaire via mongodb-memory-server
+npm run test:coverage                           # mêmes tests avec mesure de couverture (rapport texte + coverage/)
 npx --workspace=frontend playwright install chromium   # une fois
 npm run test:e2e                                # e2e Playwright (lance le vrai serveur sur une base jetable)
 DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok SECRET_KEY=dev COOKIE_SECURE=false \
