@@ -29,6 +29,7 @@ function slimTask(t: Task): Record<string, unknown> {
   if (t.due_date) out.due_date = t.due_date;
   if (t.done_at) out.done_at = t.done_at;
   if (t.checklist.length) out.checklist = t.checklist.map((c, i) => ({ index: i, ...c }));
+  if (t.pinned) out.pinned = true;
   return out;
 }
 
@@ -100,17 +101,19 @@ export function buildMcpServer(db: Store, version: string): McpServer {
         title: z.string().describe('Texte court de la tâche'),
         notes: z.string().default('').describe('Détails optionnels (texte libre, Markdown accepté)'),
         due_date: z.string().nullish().describe('Échéance optionnelle, AAAA-MM-JJ'),
+        pinned: z.boolean().default(false).describe('Épingler la tâche en tête de son module'),
       },
     },
-    friendly(async ({ module, title, notes, due_date }) =>
-      slimTask(await db.createTask((await db.findModule(module)).id, title, notes, due_date ?? null)),
-    ),
+    friendly(async ({ module, title, notes, due_date, pinned }) => {
+      const t = await db.createTask((await db.findModule(module)).id, title, notes, due_date ?? null);
+      return slimTask(pinned ? await db.updateTask(t.id, { pinned: true }) : t);
+    }),
   );
 
   mcp.registerTool(
     'update_task',
     {
-      description: 'Modifie une tâche (titre, notes, module, échéance). Seuls les champs fournis changent.',
+      description: 'Modifie une tâche (titre, notes, module, échéance, épinglage). Seuls les champs fournis changent.',
       inputSchema: {
         task_id: taskId,
         title: z.string().nullish(),
@@ -121,10 +124,11 @@ export function buildMcpServer(db: Store, version: string): McpServer {
           .array(z.object({ text: z.string(), done: z.boolean().default(false) }))
           .nullish()
           .describe('Remplace toute la checklist (liste vide pour la supprimer)'),
+        pinned: z.boolean().nullish().describe('true pour épingler en tête du module, false pour désépingler'),
       },
     },
-    friendly(async ({ task_id, title, notes, module, due_date, checklist }) => {
-      const fields: TaskFields = { title, notes };
+    friendly(async ({ task_id, title, notes, module, due_date, checklist, pinned }) => {
+      const fields: TaskFields = { title, notes, pinned };
       if (checklist != null) fields.checklist = checklist;
       if (module) fields.module_id = (await db.findModule(module)).id;
       if (due_date != null) fields.due_date = due_date;

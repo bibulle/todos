@@ -49,6 +49,7 @@ import { StoreService } from '../store.service';
           </label>
           <label>Échéance<input class="field" type="date" name="due" [(ngModel)]="due" /></label>
         </div>
+        <label class="check-row"><input type="checkbox" name="pinned" [(ngModel)]="pinned" /> Épinglée en tête du module</label>
         <p class="meta-line">
           Créée le {{ fmt(task().created_at) }}
           @if (task().done_at) {
@@ -96,6 +97,7 @@ export class TaskDialogComponent implements OnInit {
   protected removeStep(i: number): void {
     this.checklist.splice(i, 1);
   }
+  protected pinned = false;
 
   constructor() {
     afterNextRender(() => this.dlg().nativeElement.showModal());
@@ -108,6 +110,7 @@ export class TaskDialogComponent implements OnInit {
     this.due = t.due_date ?? '';
     this.moduleId = t.module_id;
     this.checklist = t.checklist.map((c) => ({ ...c }));
+    this.pinned = t.pinned;
   }
 
   protected fmt(iso: string): string {
@@ -133,6 +136,7 @@ export class TaskDialogComponent implements OnInit {
         due_date: this.due || null,
         module_id: this.moduleId,
         checklist: this.checklist.map((c) => ({ text: c.text.trim(), done: c.done })).filter((c) => c.text),
+        pinned: this.pinned,
       }),
     );
   }

@@ -29,6 +29,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   done: false,
   done_at: null,
   checklist: [],
+  pinned: false,
   created_at: '2026-12-01T14:00:00+00:00',
   updated_at: '2026-12-01T14:00:00+00:00',
   module_name: 'Électronique',
@@ -116,5 +117,9 @@ describe('App', () => {
     expect(el.querySelector('.meta')?.textContent).toContain('2.0.0');
     // #23 : avancement de la checklist
     expect(panels[0].querySelector('.task-progress')?.textContent?.trim()).toBe('1/2');
+    // #25 : étoile d'épinglage
+    const pin = panels[0].querySelector('.task-pin');
+    expect(pin?.textContent).toContain('☆');
+    expect(pin?.getAttribute('aria-pressed')).toBe('false');
   });
 });

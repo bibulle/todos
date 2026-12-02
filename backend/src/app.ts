@@ -8,6 +8,7 @@ import { Auth, COOKIE_NAME, SESSION_MAX_AGE } from './auth.js';
 import type { Config } from './config.js';
 import { Db, NotFoundError, type Store, ValidationError } from './db.js';
 import { buildMcpServer } from './mcp.js';
+import { LoginLimiter } from './ratelimit.js';
 
 type Handler = (req: Request, res: Response) => unknown;
 
@@ -53,6 +54,12 @@ export interface AppContext {
 /** `db` : stockage déjà ouvert (voir openStore) ; à défaut, SQLite sur DB_PATH. */
 export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journalMode)): AppContext {
   const auth = new Auth(cfg);
+  const loginLimiter = new LoginLimiter({
+    maxFailures: cfg.loginMaxFailures,
+    globalMaxFailures: cfg.loginGlobalMaxFailures,
+    windowMs: cfg.loginWindowMinutes * 60_000,
+    lockMs: cfg.loginWindowMinutes * 60_000,
+  });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
@@ -95,12 +102,22 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
   r.use(cookieParser());
 
   r.post('/login', async (req, res) => {
+    const ip = req.ip ?? 'inconnue';
+    const wait = loginLimiter.retryAfter(ip);
+    if (wait > 0) {
+      res.status(429).set('Retry-After', String(wait)).json({
+        error: `Trop de tentatives, réessayez dans ${Math.ceil(wait / 60)} min`,
+      });
+      return;
+    }
     const pw = typeof req.body?.password === 'string' ? req.body.password : String(req.body?.password ?? '');
     if (!auth.checkPassword(pw)) {
+      loginLimiter.recordFailure(ip); // compté avant toute attente : les requêtes parallèles sont comptées aussi
       await sleep(cfg.appPassword ? 1000 : 0); // freine le brute-force
       res.status(401).json({ error: 'Mot de passe incorrect' });
       return;
     }
+    loginLimiter.recordSuccess(ip);
     res.cookie(COOKIE_NAME, auth.makeSession(), {
       maxAge: SESSION_MAX_AGE * 1000,
       httpOnly: true,
@@ -162,7 +179,7 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
   );
   r.patch(
     '/tasks/:id',
-    api((req) => db.updateTask(id(req), pick(body(req), ['title', 'notes', 'due_date', 'module_id', 'done', 'checklist']))),
+    api((req) => db.updateTask(id(req), pick(body(req), ['title', 'notes', 'due_date', 'module_id', 'done', 'pinned', 'checklist']))),
   );
   r.delete(
     '/tasks/:id',
