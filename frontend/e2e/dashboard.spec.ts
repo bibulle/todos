@@ -195,6 +195,8 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
 });
 
 test('rappels : le bouton « Activer les rappels » est proposé quand le serveur a des clés VAPID (#30)', async ({ page }) => {
+  // certains Chromium headless refusent les notifications par défaut (l'appli afficherait « Notifications bloquées »)
+  await page.context().grantPermissions(['notifications']);
   await page.goto('/');
   await page.getByPlaceholder('Mot de passe').fill('pw');
   await page.getByRole('button', { name: 'Se connecter' }).click();
