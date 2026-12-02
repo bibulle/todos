@@ -1,3 +1,4 @@
+import { CdkDrag, type CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import type { Module, Task } from '../models';
@@ -10,7 +11,7 @@ const REFRESH_MS = 60_000;
 
 @Component({
   selector: 'app-dashboard',
-  imports: [DatePipe, ModulePanelComponent, TaskDialogComponent, ModuleDialogComponent],
+  imports: [DatePipe, CdkDropList, CdkDrag, ModulePanelComponent, TaskDialogComponent, ModuleDialogComponent],
   template: `
     <div class="sheet">
       <div class="titleblock">
@@ -56,9 +57,16 @@ const REFRESH_MS = 60_000;
       }
 
       <div class="bus"></div>
-      <div class="grid">
+      <div class="grid" cdkDropList cdkDropListOrientation="mixed" (cdkDropListDropped)="dropModule($event)">
         @for (m of store.modules(); track m.id) {
-          <app-module-panel [module]="m" (edit)="editingModule.set(m)" (openTask)="editingTask.set($event)" />
+          <app-module-panel
+            cdkDrag
+            [cdkDragData]="m"
+            [cdkDragStartDelay]="{ touch: 300, mouse: 0 }"
+            [module]="m"
+            (edit)="editingModule.set(m)"
+            (openTask)="editingTask.set($event)"
+          />
         }
         <button type="button" class="panel placeholder" (click)="editingModule.set(null)">
           <div class="plus">+</div>
@@ -127,6 +135,13 @@ export class DashboardComponent {
       document.removeEventListener('visibilitychange', onVisible);
     });
     void this.loadArchived();
+  }
+
+  protected dropModule(e: CdkDragDrop<unknown>): void {
+    if (e.previousIndex === e.currentIndex) return;
+    const ids = this.store.modules().map((m) => m.id);
+    moveItemInArray(ids, e.previousIndex, e.currentIndex);
+    void this.store.reorderModules(ids);
   }
 
   protected onSearch(q: string): void {

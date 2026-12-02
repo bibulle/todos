@@ -123,6 +123,30 @@ export class StoreService {
     });
   }
 
+  /** Glisser-déposer : nouvel ordre des tâches ouvertes d'un module (affiché tout de suite). */
+  async reorderTasks(moduleId: number, ids: number[]): Promise<void> {
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    this.openTasks.update((all) => {
+      const mine = all.filter((t) => t.module_id === moduleId).sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+      let k = 0;
+      return all.map((t) => (t.module_id === moduleId ? mine[k++] : t));
+    });
+    await this.guard(async () => {
+      await this.api.reorderTasks(moduleId, ids);
+      await this.refresh();
+    });
+  }
+
+  /** Glisser-déposer : nouvel ordre des modules (affiché tout de suite). */
+  async reorderModules(ids: number[]): Promise<void> {
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    this.modules.update((all) => [...all].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)));
+    await this.guard(async () => {
+      await this.api.reorderModules(ids);
+      await this.refresh();
+    });
+  }
+
   // ───────────── Modules ─────────────
 
   async saveModule(id: number | null, patch: ModulePatch): Promise<boolean> {

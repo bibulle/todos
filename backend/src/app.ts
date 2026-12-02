@@ -133,6 +133,11 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
       return m;
     }),
   );
+  // Avant '/modules/:id' : « reorder » n'est pas un id.
+  r.post(
+    '/modules/reorder',
+    api((req) => db.reorderModules(body(req).ids as number[])),
+  );
   r.patch(
     '/modules/:id',
     api((req) => db.updateModule(id(req), pick(body(req), ['name', 'description', 'icon', 'color', 'archived', 'position']))),
@@ -158,6 +163,13 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
       const t = await db.createTask(Number(d.module_id) || 0, d.title ?? '', d.notes ?? '', d.due_date ?? null);
       res.status(201);
       return t;
+    }),
+  );
+  r.post(
+    '/tasks/reorder',
+    api((req) => {
+      const d = body(req);
+      return db.reorderTasks(Number(d.module_id) || 0, d.ids as number[]);
     }),
   );
   r.patch(

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { StoreService } from './store.service';
 import { dueInfo } from './due-date.pipe';
 import { isMaterialIconName, moduleDescription, moduleIcon, moduleIconView, norm } from './icons';
 import type { Module, Task } from './models';
@@ -28,6 +29,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   due_date: null,
   done: false,
   done_at: null,
+  position: 0,
   created_at: '2026-12-01T14:00:00+00:00',
   updated_at: '2026-12-01T14:00:00+00:00',
   module_name: 'Électronique',
@@ -111,5 +113,19 @@ describe('App', () => {
     expect(panels[1].querySelector('.icon-emoji')?.textContent).toContain('🍳');
     expect(panels[1].textContent).toContain('Aucune tâche ouverte');
     expect(el.querySelector('.meta')?.textContent).toContain('2.0.0');
+  });
+
+  it('réordonne les tâches tout de suite puis enregistre l’ordre (#24)', async () => {
+    const store = TestBed.inject(StoreService);
+    store.openTasks.set([task({ id: 1 }), task({ id: 9, module_id: 2 }), task({ id: 2 }), task({ id: 3 })]);
+    const done = store.reorderTasks(1, [3, 1, 2]);
+    expect(store.openTasks().map((t) => t.id)).toEqual([3, 9, 1, 2]); // l'autre module ne bouge pas
+    const req = http.expectOne('/api/tasks/reorder');
+    expect(req.request.body).toEqual({ module_id: 1, ids: [3, 1, 2] });
+    req.flush([]);
+    await new Promise((r) => setTimeout(r));
+    http.expectOne('/api/modules').flush([mod()]);
+    http.expectOne((r) => r.url === '/api/tasks').flush([task({ id: 3 }), task({ id: 1 }), task({ id: 2 })]);
+    await done;
   });
 });

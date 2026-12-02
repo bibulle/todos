@@ -19,6 +19,7 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  position: number;
   created_at: string;
   updated_at: string;
   module_name: string;
