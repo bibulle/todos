@@ -195,7 +195,7 @@ export class MongoStore implements Store {
     if (fields.description != null) u.description = clean(fields.description, 'description', 500);
     if (fields.icon != null) u.icon = clean(fields.icon, 'icône', MAX_ICON) || DEFAULT_ICON;
     if (fields.color != null) u.color = clean(fields.color, 'couleur', 16) || DEFAULT_COLOR;
-    if (fields.archived != null) u.archived = Boolean(fields.archived);
+    if (fields.archived != null) u.archived = toBool(fields.archived, 'archivé');
     if (fields.position != null) {
       const p = Number(fields.position);
       if (!Number.isInteger(p)) throw new ValidationError('La position doit être un entier.');
@@ -289,9 +289,10 @@ export class MongoStore implements Store {
     if (fields.notes != null) u.notes = clean(fields.notes, 'notes', MAX_NOTES);
     if (fields.due_date !== undefined) u.due_date = checkDate(fields.due_date);
     if (fields.module_id != null) u.module_id = (await this.moduleDoc(Number(fields.module_id)))._id;
-    if (fields.done != null && Boolean(fields.done) !== current.done) {
-      u.done = Boolean(fields.done);
-      u.done_at = fields.done ? now() : null;
+    const done = fields.done != null ? toBool(fields.done, 'terminée') : null;
+    if (done != null && done !== current.done) {
+      u.done = done;
+      u.done_at = done ? now() : null;
     }
     if (fields.checklist !== undefined) u.checklist = cleanChecklist(fields.checklist ?? []);
     if (fields.pinned != null) u.pinned = toBool(fields.pinned, 'épinglée');
