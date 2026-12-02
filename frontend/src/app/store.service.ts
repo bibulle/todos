@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from './api.service';
 import type { Module, ModulePatch, Task, TaskPatch } from './models';
+import { isNewerBuild } from './version';
 
 export interface Toast {
   message: string;
@@ -20,6 +21,10 @@ export class StoreService {
   readonly lastSync = signal<Date | null>(null);
   readonly syncError = signal(false);
   readonly toast = signal<Toast | null>(null);
+  /** Version déployée plus récente que l'interface chargée (#43), sinon null. */
+  readonly newVersion = signal<string | null>(null);
+  /** Rechargement de la page (remplaçable dans les tests). */
+  reloadPage: () => void = () => location.reload();
 
   readonly openByModule = computed(() => {
     const map: Record<number, Task[]> = {};
@@ -33,6 +38,7 @@ export class StoreService {
     try {
       const me = await this.api.me();
       this.version.set(me.version ?? '');
+      this.noteVersion(me.version);
       this.authed.set(true);
       await this.refresh();
     } catch (e) {
@@ -71,6 +77,36 @@ export class StoreService {
       if (e instanceof ApiError && e.status === 401) this.authed.set(false);
       else this.syncError.set(true);
     }
+  }
+
+  /** Interroge le serveur : une nouvelle version a-t-elle été déployée ? */
+  async checkVersion(): Promise<void> {
+    try {
+      const me = await this.api.me();
+      this.version.set(me.version ?? '');
+      this.noteVersion(me.version);
+    } catch {
+      /* hors ligne ou déconnecté : on réessaiera */
+    }
+  }
+
+  /**
+   * Nouvelle version détectée : si l'onglet n'est pas affiché, on recharge tout de suite (personne ne le voit) ;
+   * sinon on affiche un bandeau, et on recharge dès que l'utilisateur quitte l'onglet ou clique « Mettre à jour ».
+   */
+  private noteVersion(server: string | undefined): void {
+    if (!isNewerBuild(server)) return;
+    this.newVersion.set(server!);
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.updateNow();
+  }
+
+  /** Recharge l'appli sur la nouvelle version (le service worker récupère d'abord les fichiers à jour). */
+  updateNow(): void {
+    const reg = typeof navigator !== 'undefined' ? navigator.serviceWorker?.getRegistration?.() : undefined;
+    void Promise.resolve(reg)
+      .then((r) => r?.update())
+      .catch(() => undefined)
+      .finally(() => this.reloadPage());
   }
 
   async loadDone(moduleId: number): Promise<void> {
