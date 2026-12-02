@@ -43,6 +43,8 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 | `SQLITE_JOURNAL_MODE` | `DELETE`          | `WAL` possible sur disque local               |
 | `COOKIE_SECURE`       | `true`            | `false` uniquement en local sans HTTPS        |
 | `PORT`                | `8000`            | Port HTTP                                     |
+| `API_TOKEN`           | —                 | Jeton d'accès à `/api/*` sans session (Home Assistant, scripts) ; vide = désactivé. Voir [docs/home-assistant.md](docs/home-assistant.md) |
+| `TZ`                  | UTC               | Fuseau pour « aujourd'hui » / « en retard » (`/api/stats`) ; `Europe/Paris` en prod |
 | `LOGIN_MAX_FAILURES`  | `5`               | Échecs de connexion tolérés par IP avant blocage |
 | `LOGIN_GLOBAL_MAX_FAILURES` | `30`        | Échecs tolérés toutes IP confondues avant blocage général |
 | `LOGIN_WINDOW_MINUTES`| `15`              | Fenêtre de comptage et durée du blocage (réponse 429) |

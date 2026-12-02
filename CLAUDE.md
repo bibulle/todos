@@ -60,4 +60,5 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 * Les erreurs métier (`ValidationError`, `NotFoundError`) des outils MCP passent par `friendly()` pour revenir en `isError` avec le message lisible par le modèle.
 * Frontend : Angular (composants standalone, signaux, sans zone.js). Le look « plan technique » (grille bleue, panneaux `MOD.xx`, police Architects Daughter) reprend l'ancien dashboard Google Sites ; les polices sont auto-hébergées via `@fontsource`.
 * Icône d'un module (champ `icon`, 40 caractères max) : un nom d'icône Material Icons Outlined (ex. `electrical_services`) est prioritaire ; sinon un nom connu (Électronique, Home Assistant, Bricolage, Satisfactory) garde son pictogramme « plan » (`frontend/src/app/icons.ts`) ; sinon l'emoji est affiché.
-* Secrets (`APP_PASSWORD`, `MCP_TOKEN`, `SECRET_KEY`) : jamais dans le dépôt ; ils vivent dans le secret Kubernetes `todos-secret`.
+* Intégrations (Home Assistant…) : jeton `API_TOKEN` accepté sur `/api/*` en plus de la session, synthèse `GET /api/stats`, `POST /api/tasks` accepte `module` (nom) ; doc dans `docs/home-assistant.md`.
+* Secrets (`APP_PASSWORD`, `MCP_TOKEN`, `API_TOKEN`, `SECRET_KEY`) : jamais dans le dépôt ; ils vivent dans le secret Kubernetes `todos-secret`.
