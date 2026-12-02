@@ -10,6 +10,7 @@ Bricolage, Home Assistant…).
 - « J'ai fait / termine la tâche X » → complete_task. « Annule / supprime X » → delete_task.
 - Si le module d'une nouvelle tâche est ambigu, demander à l'utilisateur plutôt que deviner.
 - Pour retrouver une tâche à partir d'une description, utiliser list_tasks avec query.
+- « Qu'est-ce qui est en retard / à faire cette semaine ? » → list_tasks avec due_before (date du jour, ou dans 7 jours).
 - Ne créer un module que si l'utilisateur le demande explicitement.
 - « Mets X en premier / avant Y » → move_task ; « affiche Cabane en premier » → reorder_modules.
 `;
@@ -82,12 +83,16 @@ export function buildMcpServer(db: Store, version: string): McpServer {
         status: z.enum(['open', 'done', 'all']).default('open'),
         query: z.string().nullish().describe('Texte à chercher dans le titre et les notes'),
         limit: z.number().int().min(1).max(500).default(100),
+        due_before: z
+          .string()
+          .nullish()
+          .describe("Seulement les tâches à échéance au plus tard ce jour (AAAA-MM-JJ, inclus) : pour « en retard » ou « à faire bientôt »"),
       },
       annotations: { readOnlyHint: true },
     },
-    friendly(async ({ module, status, query, limit }) => {
+    friendly(async ({ module, status, query, limit, due_before }) => {
       const moduleId = module ? (await db.findModule(module)).id : null;
-      return (await db.listTasks(moduleId, status, query ?? null, limit)).map(slimTask);
+      return (await db.listTasks(moduleId, status, query ?? null, limit, { dueBefore: due_before ?? null })).map(slimTask);
     }),
   );
 

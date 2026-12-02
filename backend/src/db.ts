@@ -75,6 +75,11 @@ export interface Task {
 
 export type TaskStatus = 'open' | 'done' | 'all';
 
+export interface ListOptions {
+  /** Seulement les tâches ayant une échéance au plus tard ce jour (AAAA-MM-JJ, inclus) */
+  dueBefore?: string | null;
+}
+
 export interface ModuleFields {
   name?: string | null;
   description?: string | null;
@@ -176,7 +181,7 @@ export interface Store {
   updateModule(id: number, fields: ModuleFields): Awaitable<Module>;
   deleteModule(id: number): Awaitable<Module>;
   getTask(id: number): Awaitable<Task>;
-  listTasks(moduleId?: number | null, status?: string, query?: string | null, limit?: number): Awaitable<Task[]>;
+  listTasks(moduleId?: number | null, status?: string, query?: string | null, limit?: number, opts?: ListOptions): Awaitable<Task[]>;
   createTask(moduleId: number, title: unknown, notes?: unknown, dueDate?: unknown): Awaitable<Task>;
   updateTask(id: number, fields: TaskFields): Awaitable<Task>;
   deleteTask(id: number): Awaitable<Task>;
@@ -329,7 +334,7 @@ export class Db implements Store {
     return taskRow(r);
   }
 
-  listTasks(moduleId: number | null = null, status: string = 'open', query: string | null = null, limit = 500): Task[] {
+  listTasks(moduleId: number | null = null, status: string = 'open', query: string | null = null, limit = 500, opts: ListOptions = {}): Task[] {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
     if (moduleId != null) {
@@ -342,6 +347,11 @@ export class Db implements Store {
     if (query) {
       where.push('(t.title LIKE ? OR t.notes LIKE ?)');
       params.push(`%${query}%`, `%${query}%`);
+    }
+    const dueBefore = opts.dueBefore ? checkDate(opts.dueBefore) : null;
+    if (dueBefore) {
+      where.push('t.due_date IS NOT NULL AND t.due_date <= ?');
+      params.push(dueBefore);
     }
     let sql = TASK_SELECT;
     if (where.length) sql += ' WHERE ' + where.join(' AND ');

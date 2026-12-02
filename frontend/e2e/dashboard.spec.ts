@@ -67,8 +67,58 @@ test('la ligne « Nouvelle tâche » est alignée en bas de chaque panneau (#10)
   expect(Math.abs((await bottom('Home Assistant')) - (await bottom('Bricolage')))).toBeLessThan(1);
 });
 
+test('une échéance proche apparaît dans « À faire bientôt » (#26)', async ({ page }) => {
+  const d = new Date();
+  d.setDate(d.getDate() + 2);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Jardin');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Jardin"]');
+  await panel.getByPlaceholder('Nouvelle tâche…').fill('Tailler la haie');
+  await panel.getByRole('button', { name: 'Ajouter' }).click();
+  await expect(page.locator('.panel.soon')).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'Tailler la haie', exact: true }).click();
+  await page.locator('dialog input[name=due]').fill(iso);
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+
+  const soon = page.locator('.panel.soon');
+  await expect(soon).toContainText('Tailler la haie');
+  await expect(soon.locator('.task-module')).toHaveText('Jardin');
+  await soon.getByRole('button', { name: 'Terminer Tailler la haie' }).click();
+  await expect(page.locator('.panel.soon')).toHaveCount(0);
+});
+
+test('épingler une tâche la fait passer en tête du panneau (#25)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Mot de passe').fill('pw');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.locator('dialog input[name=name]').fill('Piscine');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const panel = page.locator('app-module-panel[data-module="Piscine"]');
+  for (const t of ['Contrôler le sel', 'Nettoyer le filtre']) {
+    await panel.getByPlaceholder('Nouvelle tâche…').fill(t);
+    await panel.getByRole('button', { name: 'Ajouter' }).click();
+    await expect(panel.getByText(t)).toBeVisible();
+  }
+  await expect(panel.locator('.task-text').first()).toHaveText('Contrôler le sel');
+
+  await panel.getByRole('button', { name: 'Épingler Nettoyer le filtre' }).click();
+  await expect(panel.locator('.task-text').first()).toHaveText('Nettoyer le filtre');
+  await expect(panel.getByRole('button', { name: 'Désépingler Nettoyer le filtre' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 /** Glisser `from` sur `to` à la souris, par petits pas (le CDK suit le mouvement du pointeur). */
 async function drag(page: import('@playwright/test').Page, from: import('@playwright/test').Locator, to: import('@playwright/test').Locator) {
+  await to.scrollIntoViewIfNeeded(); // la souris ne peut agir que sur la partie visible de la page
+  await from.scrollIntoViewIfNeeded();
   const a = (await from.boundingBox())!;
   const b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -115,25 +165,4 @@ test('glisser-déposer : réordonner les tâches d’un panneau et les modules (
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
   await page.reload();
   await expect.poll(names).toEqual([...before.slice(0, ia), 'Ordre B', 'Ordre A', ...before.slice(ib + 1)]);
-});
-
-test('épingler une tâche la fait passer en tête du panneau (#25)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByPlaceholder('Mot de passe').fill('pw');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-
-  await page.getByRole('button', { name: 'Nouveau module' }).click();
-  await page.locator('dialog input[name=name]').fill('Piscine');
-  await page.getByRole('button', { name: 'Enregistrer' }).click();
-  const panel = page.locator('app-module-panel[data-module="Piscine"]');
-  for (const t of ['Contrôler le sel', 'Nettoyer le filtre']) {
-    await panel.getByPlaceholder('Nouvelle tâche…').fill(t);
-    await panel.getByRole('button', { name: 'Ajouter' }).click();
-    await expect(panel.getByText(t)).toBeVisible();
-  }
-  await expect(panel.locator('.task-text').first()).toHaveText('Contrôler le sel');
-
-  await panel.getByRole('button', { name: 'Épingler Nettoyer le filtre' }).click();
-  await expect(panel.locator('.task-text').first()).toHaveText('Nettoyer le filtre');
-  await expect(panel.getByRole('button', { name: 'Désépingler Nettoyer le filtre' })).toHaveAttribute('aria-pressed', 'true');
 });
