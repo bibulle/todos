@@ -34,13 +34,13 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS tasks_module ON tasks(module_id, done);
 `;
 
-const MAX_NAME = 60;
-const MAX_TITLE = 300;
-const MAX_NOTES = 20000;
+export const MAX_NAME = 60;
+export const MAX_TITLE = 300;
+export const MAX_NOTES = 20000;
 /** Un emoji, ou un nom d'icône Material (ex. « electrical_services »). */
-const MAX_ICON = 40;
-const DEFAULT_ICON = '📁';
-const DEFAULT_COLOR = '#0f766e';
+export const MAX_ICON = 40;
+export const DEFAULT_ICON = '📁';
+export const DEFAULT_COLOR = '#0f766e';
 
 export interface Module {
   id: number;
@@ -105,14 +105,14 @@ export function norm(s: string): string {
     .toLowerCase();
 }
 
-function clean(value: unknown, field: string, maxLen: number, required = false): string {
+export function clean(value: unknown, field: string, maxLen: number, required = false): string {
   const v = value == null ? '' : String(value).trim();
   if (required && !v) throw new ValidationError(`Le champ « ${field} » est obligatoire.`);
   if ([...v].length > maxLen) throw new ValidationError(`Le champ « ${field} » dépasse ${maxLen} caractères.`);
   return v;
 }
 
-function checkDate(value: unknown): string | null {
+export function checkDate(value: unknown): string | null {
   if (value == null || value === '') return null;
   const s = String(value);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -123,7 +123,7 @@ function checkDate(value: unknown): string | null {
   throw new ValidationError('La date doit être au format AAAA-MM-JJ.');
 }
 
-type Row = Record<string, SQLInputValue>;
+export type Row = Record<string, SQLInputValue>;
 
 function moduleRow(r: Row): Module {
   const m = { ...r } as unknown as Module;
@@ -142,7 +142,28 @@ const TASK_SELECT = `
     FROM tasks t JOIN modules m ON m.id = t.module_id
 `;
 
-export class Db {
+type Awaitable<T> = T | Promise<T>;
+
+/** Stockage des modules et tâches : SQLite (Db, par défaut) ou MongoDB (MongoStore). */
+export interface Store {
+  readonly kind: 'sqlite' | 'mongo';
+  listModules(includeArchived?: boolean): Awaitable<Module[]>;
+  getModule(id: number): Awaitable<Module>;
+  findModule(ref: string | number): Awaitable<Module>;
+  createModule(name: unknown, description?: unknown, icon?: unknown, color?: unknown): Awaitable<Module>;
+  updateModule(id: number, fields: ModuleFields): Awaitable<Module>;
+  deleteModule(id: number): Awaitable<Module>;
+  getTask(id: number): Awaitable<Task>;
+  listTasks(moduleId?: number | null, status?: string, query?: string | null, limit?: number): Awaitable<Task[]>;
+  createTask(moduleId: number, title: unknown, notes?: unknown, dueDate?: unknown): Awaitable<Task>;
+  updateTask(id: number, fields: TaskFields): Awaitable<Task>;
+  deleteTask(id: number): Awaitable<Task>;
+  ping(): Awaitable<void>;
+  close(): Awaitable<void>;
+}
+
+export class Db implements Store {
+  readonly kind = 'sqlite' as const;
   readonly sql: DatabaseSync;
 
   constructor(path: string, journalMode = 'DELETE') {
@@ -157,7 +178,19 @@ export class Db {
   }
 
   close(): void {
-    this.sql.close();
+    if (this.sql.isOpen) this.sql.close();
+  }
+
+  ping(): void {
+    this.sql.prepare('SELECT 1').get();
+  }
+
+  /** Lignes brutes, pour l'import vers MongoDB. */
+  dump(): { modules: Row[]; tasks: Row[] } {
+    return {
+      modules: this.sql.prepare('SELECT * FROM modules ORDER BY id').all() as Row[],
+      tasks: this.sql.prepare('SELECT * FROM tasks ORDER BY id').all() as Row[],
+    };
   }
 
   private tx<T>(fn: () => T): T {

@@ -11,7 +11,7 @@ avec une PWA web/mobile et un serveur MCP pour que Claude puisse lire et modifie
 Un seul conteneur Node.js : backend Express (TypeScript) qui sert aussi l'appli Angular buildée.
 
 ```
-backend/    Express 5 + node:sqlite + SDK MCP — API REST, /mcp, fichiers statiques
+backend/    Express 5 + SDK MCP — API REST, /mcp, fichiers statiques ; stockage SQLite (node:sqlite) ou MongoDB
 frontend/   Angular — tableau de bord « plan technique » (PWA)
 ```
 
@@ -42,6 +42,9 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 | `SQLITE_JOURNAL_MODE` | `DELETE`          | `WAL` possible sur disque local               |
 | `COOKIE_SECURE`       | `true`            | `false` uniquement en local sans HTTPS        |
 | `PORT`                | `8000`            | Port HTTP                                     |
+| `MONGO_URL`           | —                 | Si défini, stockage MongoDB au lieu de SQLite (ex. `mongodb://user:mdp@mongo:27017/todos?authSource=admin`) |
+| `MONGO_DB`            | celle de l'URL    | Nom de la base Mongo (à défaut : `todos`)     |
+| `MONGO_IMPORT_SQLITE` | `true`            | Au 1er démarrage sur un Mongo vide, importe la base SQLite `DB_PATH` si elle existe |
 | `STATIC_DIR`          | auto              | Dossier du build Angular (sinon `./public` puis `frontend/dist/frontend/browser`) |
 
 ## Développement local
@@ -49,7 +52,8 @@ Un module se désigne par son nom (casse et accents ignorés) ou son id.
 ```bash
 npm ci
 npm run build && npm test
-DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok COOKIE_SECURE=false npm run start:api   # http://localhost:8000
+DB_PATH=./dev.db APP_PASSWORD=pw MCP_TOKEN=tok COOKIE_SECURE=false npm run start:api   # http://localhost:8000, SQLite
+# avec ton Mongo : ajouter MONGO_URL=mongodb://localhost:27017/todos (la base ./dev.db y est importée au 1er lancement)
 # ou, avec rechargement à chaud : npm run dev:api  +  npm run dev:web (http://localhost:4200)
 ```
 

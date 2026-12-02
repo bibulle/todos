@@ -2,7 +2,12 @@ import { defineConfig } from '@playwright/test';
 
 // Lance le vrai serveur (API + appli Angular buildée) sur une base jetable.
 // Prérequis : `npm run build` (frontend et backend) puis `npx playwright install chromium`.
+// Par défaut sur SQLite ; avec E2E_MONGO_URL (ex. mongodb://localhost:27017), sur une base Mongo jetable.
 const PORT = 8123;
+const RUN = Date.now();
+const mongo = process.env.E2E_MONGO_URL
+  ? { MONGO_URL: process.env.E2E_MONGO_URL, MONGO_DB: `todos_e2e_${RUN}`, MONGO_IMPORT_SQLITE: 'false' }
+  : {};
 
 export default defineConfig({
   testDir: 'e2e',
@@ -17,7 +22,8 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       PORT: String(PORT),
-      DB_PATH: `/tmp/todos-e2e-${Date.now()}.db`,
+      DB_PATH: `/tmp/todos-e2e-${RUN}.db`,
+      ...mongo,
       APP_PASSWORD: 'pw',
       MCP_TOKEN: 'tok',
       SECRET_KEY: 'e2e',
