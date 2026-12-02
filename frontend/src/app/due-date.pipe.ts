@@ -5,9 +5,14 @@ export interface DueInfo {
   late: boolean;
 }
 
-function today(): string {
-  const d = new Date();
+/** Date locale AAAA-MM-JJ, décalée de `offsetDays` jours. */
+export function localDay(offsetDays = 0, from = new Date()): string {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offsetDays);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function today(): string {
+  return localDay();
 }
 
 /** « 2026-12-24 » → « 24/12 », avec un drapeau « en retard ». */
