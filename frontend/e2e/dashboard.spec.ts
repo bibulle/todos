@@ -198,7 +198,18 @@ test('rappels : le bouton « Activer les rappels » est proposé quand le serveu
   await page.goto('/');
   await page.getByPlaceholder('Mot de passe').fill('pw');
   await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Tâches' })).toBeVisible();
+  // le serveur annonce les rappels
+  const cfg = await page.evaluate(() => fetch('/api/push/config').then((r) => r.json()));
+  expect(cfg).toEqual({ enabled: true, publicKey: 'BE2E-cle-publique-factice', hour: 9 });
   const btn = page.getByRole('button', { name: 'Activer les rappels' });
-  await expect(btn).toBeVisible();
-  await expect(btn).toHaveAttribute('title', /vers 9 h/);
+  // le bouton n'est proposé que si le navigateur gère Web Push (absent de certains Chromium headless, dont celui de la CI)
+  const supported = await page.evaluate(() => window.isSecureContext && 'PushManager' in window && 'Notification' in window);
+  if (supported) {
+    await expect(btn).toBeVisible();
+    await expect(btn).toHaveAttribute('title', /vers 9 h/);
+  } else {
+    await expect(page.locator('footer')).toContainText('Se déconnecter');
+    await expect(btn).toHaveCount(0);
+  }
 });
