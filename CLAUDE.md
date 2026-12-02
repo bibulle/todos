@@ -54,6 +54,7 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 * Stockage : interface `Store` (`backend/src/db.ts`) avec deux implémentations de même comportement, `Db` (SQLite, par défaut) et `MongoStore` (`backend/src/mongo.ts`), choisie par `MONGO_URL`. Toute évolution du stockage doit être faite dans les deux, et les tests backend tournent sur les deux.
 * Nouveau champ de stockage : l'ajouter dans les deux implémentations ; côté SQLite, par `Db.migrate()` (`ALTER TABLE … ADD COLUMN` si absente) pour que les bases existantes soient mises à jour au démarrage ; côté Mongo, traiter le champ absent des anciens documents (ex. `pinned` absent = false, `checklist` absente = []).
 * MongoDB : ids numériques conservés (compteurs dans la collection `counters`) ; au premier démarrage sur un Mongo vide, la base SQLite `DB_PATH` est importée si elle existe (désactivable avec `MONGO_IMPORT_SQLITE=false`).
+* Prod : MongoDB uniquement (`REQUIRE_MONGO=true`, plus de volume `/data`) ; SQLite reste le stockage du dev local et des tests.
 * SQLite sur NFS : ne pas activer le journal WAL (incompatible NFS) ; un seul réplica, stratégie `Recreate`.
 * SQLite via le module natif `node:sqlite` (pas de dépendance native à compiler) ; schéma identique à l'ancienne version Python, une base existante est reprise telle quelle.
 * MCP : `@modelcontextprotocol/sdk` 1.x, transport Streamable HTTP **sans état** (un `McpServer` + un transport par requête, réponses JSON).

@@ -3,7 +3,13 @@ import { loadConfig } from './config.js';
 import { openStore } from './mongo.js';
 
 const cfg = loadConfig();
-const store = await openStore(cfg);
+let store;
+try {
+  store = await openStore(cfg);
+} catch (e) {
+  console.error(`Démarrage impossible : ${e instanceof Error ? e.message : e}`);
+  process.exit(1);
+}
 const { app, db, reminders } = createApp(cfg, store);
 reminders.start();
 const where = db.kind === 'mongo' ? `MongoDB ${cfg.mongoUrl.replace(/\/\/[^@/]*@/, '//***@')}` : `SQLite ${cfg.dbPath}`;

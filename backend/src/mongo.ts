@@ -405,8 +405,14 @@ export async function openStore(cfg: {
   dbPath: string;
   journalMode: string;
   importSqlite: boolean;
+  requireMongo?: boolean;
 }): Promise<Store> {
-  if (!cfg.mongoUrl) return new Db(cfg.dbPath, cfg.journalMode);
+  if (!cfg.mongoUrl) {
+    if (cfg.requireMongo) {
+      throw new Error('REQUIRE_MONGO=true mais MONGO_URL est absent : démarrage refusé (pas de repli sur SQLite).');
+    }
+    return new Db(cfg.dbPath, cfg.journalMode);
+  }
   const mongo = await MongoStore.connect(cfg.mongoUrl, cfg.mongoDb);
   if (cfg.importSqlite && cfg.dbPath !== ':memory:' && existsSync(cfg.dbPath) && (await mongo.isEmpty())) {
     const sqlite = new Db(cfg.dbPath, cfg.journalMode);
