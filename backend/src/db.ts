@@ -63,6 +63,8 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** Épinglée : affichée en tête de son module */
+  pinned: boolean;
   created_at: string;
   updated_at: string;
   module_name: string;
@@ -87,6 +89,14 @@ export interface TaskFields {
   due_date?: string | null;
   module_id?: number | null;
   done?: boolean | null;
+  pinned?: boolean | null;
+}
+
+/** Booléen strict : true/false, 1/0, "true"/"false", "1"/"0" ; sinon erreur de validation. */
+export function toBool(value: unknown, field: string): boolean {
+  if (value === true || value === 1 || value === 'true' || value === '1') return true;
+  if (value === false || value === 0 || value === 'false' || value === '0') return false;
+  throw new ValidationError(`Le champ « ${field} » doit valoir true ou false.`);
 }
 
 /** Horodatage ISO 8601 UTC à la seconde, au même format que la version Python. */
@@ -134,6 +144,7 @@ function moduleRow(r: Row): Module {
 function taskRow(r: Row): Task {
   const t = { ...r } as unknown as Task;
   t.done = Boolean(r.done);
+  t.pinned = Boolean(r.pinned);
   return t;
 }
 
@@ -175,6 +186,13 @@ export class Db implements Store {
     this.sql.exec(`PRAGMA journal_mode = ${journalMode}`);
     this.sql.exec('PRAGMA busy_timeout = 5000');
     this.sql.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Colonnes ajoutées après coup : ajoutées aux bases existantes au démarrage. */
+  private migrate(): void {
+    const cols = (this.sql.prepare('PRAGMA table_info(tasks)').all() as Row[]).map((c) => String(c.name));
+    if (!cols.includes('pinned')) this.sql.exec('ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
   }
 
   close(): void {
@@ -314,7 +332,7 @@ export class Db implements Store {
     sql +=
       status === 'done'
         ? ' ORDER BY t.done_at DESC'
-        : ' ORDER BY t.done, (t.due_date IS NULL), t.due_date, t.created_at';
+        : ' ORDER BY t.done, t.pinned DESC, (t.due_date IS NULL), t.due_date, t.created_at';
     sql += ' LIMIT ?';
     const lim = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 500;
     params.push(Math.max(1, Math.min(lim, 2000)));
@@ -348,6 +366,7 @@ export class Db implements Store {
       u.done = fields.done ? 1 : 0;
       u.done_at = fields.done ? now() : null;
     }
+    if (fields.pinned != null) u.pinned = toBool(fields.pinned, 'épinglée') ? 1 : 0;
     if (Object.keys(u).length) {
       u.updated_at = now();
       this.applyUpdate('tasks', id, u);

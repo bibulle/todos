@@ -18,6 +18,7 @@ import {
   ValidationError,
   checkDate,
   clean,
+  toBool,
   norm,
   now,
 } from './db.js';
@@ -42,6 +43,8 @@ interface TaskDoc {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** absent sur les documents créés avant l'épinglage = false */
+  pinned?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -58,7 +61,7 @@ function toModule(d: ModuleDoc): Module {
 
 function toTask(d: TaskDoc, m: Pick<ModuleDoc, 'name' | 'icon'>): Task {
   const { _id, ...rest } = d;
-  return { id: _id, ...rest, module_name: m.name, module_icon: m.icon };
+  return { id: _id, ...rest, pinned: Boolean(d.pinned), module_name: m.name, module_icon: m.icon };
 }
 
 function escapeRegex(s: string): string {
@@ -219,16 +222,21 @@ export class MongoStore implements Store {
       match.$or = [{ title: rx }, { notes: rx }];
     }
     const sort: Document =
-      status === 'done' ? { done_at: -1, _id: 1 } : { done: 1, _nodue: 1, due_date: 1, created_at: 1, _id: 1 };
+      status === 'done' ? { done_at: -1, _id: 1 } : { done: 1, _pin: 1, _nodue: 1, due_date: 1, created_at: 1, _id: 1 };
     const lim = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 500;
     const rows = await this.tasks
       .aggregate<TaskDoc & { m: ModuleDoc[] }>([
         { $match: match },
-        { $addFields: { _nodue: { $cond: [{ $eq: [{ $ifNull: ['$due_date', null] }, null] }, 1, 0] } } },
+        {
+          $addFields: {
+            _nodue: { $cond: [{ $eq: [{ $ifNull: ['$due_date', null] }, null] }, 1, 0] },
+            _pin: { $cond: [{ $eq: ['$pinned', true] }, 0, 1] },
+          },
+        },
         { $sort: sort },
         { $limit: Math.max(1, Math.min(lim, 2000)) },
         { $lookup: { from: 'modules', localField: 'module_id', foreignField: '_id', as: 'm' } },
-        { $project: { _nodue: 0 } },
+        { $project: { _nodue: 0, _pin: 0 } },
       ])
       .toArray();
     return rows.map(({ m, ...t }) => toTask(t, m[0] ?? { name: '?', icon: DEFAULT_ICON }));
@@ -245,6 +253,7 @@ export class MongoStore implements Store {
       due_date: checkDate(dueDate),
       done: false,
       done_at: null,
+      pinned: false,
       created_at: ts,
       updated_at: ts,
     };
@@ -264,6 +273,7 @@ export class MongoStore implements Store {
       u.done = Boolean(fields.done);
       u.done_at = fields.done ? now() : null;
     }
+    if (fields.pinned != null) u.pinned = toBool(fields.pinned, 'épinglée');
     if (Object.keys(u).length) {
       u.updated_at = now();
       await this.tasks.updateOne({ _id: id }, { $set: u });
@@ -305,6 +315,7 @@ export class MongoStore implements Store {
       due_date: r.due_date == null ? null : String(r.due_date),
       done: Boolean(r.done),
       done_at: r.done_at == null ? null : String(r.done_at),
+      pinned: Boolean(r.pinned),
       created_at: String(r.created_at),
       updated_at: String(r.updated_at),
     }));

@@ -98,6 +98,13 @@ export class StoreService {
     });
   }
 
+  async setPinned(task: Task, pinned: boolean): Promise<void> {
+    await this.guard(async () => {
+      await this.api.updateTask(task.id, { pinned });
+      await this.refresh();
+    });
+  }
+
   async setDone(task: Task, done: boolean): Promise<void> {
     await this.guard(async () => {
       await this.api.updateTask(task.id, { done });
