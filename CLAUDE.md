@@ -12,7 +12,7 @@ Voir `README.md` pour l'architecture.
 * Ne pas modifier le code fonctionnel existant (hors ajustements mineurs strictement nécessaires, ou demande expresse de l'utilisateur)
 * Aucun test ne doit être supprimé, désactivé ou ignoré (`skip`, `xit`, `xdescribe`, `pending`, `pytest.mark.skip`, `xfail`, etc.)
 * Avant de committer/pousser : vérifier que les tests unitaires (frontend/backend) et e2e (s'ils existent) passent, et que les serveurs démarrent sans erreur (voir « Commandes » ci-dessous)
-* Le commit, le push et l'ouverture de la pull request (toujours en draft) ne nécessitent pas de feu vert préalable de l'utilisateur
+* Le commit, le push et l'ouverture de la pull request (toujours en draft) ne nécessitent pas de feu vert préalable de l'utilisateur ; c'est la CI qui la sort du brouillon (« prête pour revue ») dès que les tests et le build Docker sont verts — ne pas le faire à la main
 * Un feu vert explicite de l'utilisateur reste obligatoire avant toute montée de version (c'est-à-dire avant de merger la Release PR générée automatiquement par `release-please`, cf. « Processus de livraison » ci-dessous), une fois qu'il a testé l'application localement
 * Le merge de la Release PR peut être fait automatiquement une fois ce feu vert obtenu : elle ne contient par construction que la montée de version, le `CHANGELOG.md` et les fichiers de version, jamais de code fonctionnel
 
@@ -38,6 +38,8 @@ En développement : `npm run dev:api` (backend en watch) et `npm run dev:web` (`
 1. Branche dédiée depuis `master` à jour → commits au format **Conventional Commits**
    (`feat: …`, `fix: …`, `chore: …`) : c'est ce que lit `release-please` pour calculer la version.
 2. PR en draft vers `master` ; la CI lance les tests, vérifie le démarrage du serveur et construit l'image Docker (sans la publier).
+   Si tout est vert, le job `ready-for-review` passe automatiquement la PR en « prête pour revue » (PR du dépôt uniquement, pas les forks).
+   Un nouveau push sur une PR déjà prête ne la remet pas en brouillon.
 3. Après merge sur `master`, `release-please` ouvre ou met à jour la **Release PR**
    (montée de `VERSION`, `.release-please-manifest.json`, `CHANGELOG.md`).
 4. **Feu vert explicite de l'utilisateur** (après test en local), puis merge de la Release PR.

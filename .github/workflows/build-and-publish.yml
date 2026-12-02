@@ -150,3 +150,25 @@ jobs:
           git add .
           git commit -m "Update todos image to V${{ env.VERSION }}"
           git push
+
+  # ── PR brouillon → prête pour revue quand tout est vert (#11) ───────────────
+  ready-for-review:
+    name: Mark PR ready for review
+    needs: [test, build-and-push]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.test.result == 'success' &&
+      needs.build-and-push.result == 'success'
+    runs-on: ubuntu-latest
+    # markPullRequestReadyForReview exige contents: write en plus de pull-requests: write
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Sortir la PR du brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr ready ${{ github.event.pull_request.number }} --repo ${{ github.repository }}
