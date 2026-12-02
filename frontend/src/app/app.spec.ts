@@ -28,6 +28,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   due_date: null,
   done: false,
   done_at: null,
+  checklist: [],
   created_at: '2026-12-01T14:00:00+00:00',
   updated_at: '2026-12-01T14:00:00+00:00',
   module_name: 'Électronique',
@@ -96,7 +97,9 @@ describe('App', () => {
       mod({ id: 2, name: 'Cuisine', icon: '🍳', open_count: 0 }),
       mod({ id: 3, name: 'Bricolage', icon: 'construction', open_count: 0 }),
     ]);
-    http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([task()]);
+    http.expectOne((r) => r.url === '/api/tasks' && r.params.get('status') === 'open').flush([
+      task({ checklist: [{ text: 'a', done: true }, { text: 'b', done: false }] }),
+    ]);
     http.match((r) => r.url === '/api/modules' && r.params.get('archived') === '1').forEach((r) => r.flush([]));
     await new Promise((r) => setTimeout(r));
     await fixture.whenStable();
@@ -111,5 +114,7 @@ describe('App', () => {
     expect(panels[1].querySelector('.icon-emoji')?.textContent).toContain('🍳');
     expect(panels[1].textContent).toContain('Aucune tâche ouverte');
     expect(el.querySelector('.meta')?.textContent).toContain('2.0.0');
+    // #23 : avancement de la checklist
+    expect(panels[0].querySelector('.task-progress')?.textContent?.trim()).toBe('1/2');
   });
 });

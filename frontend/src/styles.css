@@ -353,6 +353,56 @@ button {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.task-progress {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--paper-dim);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 5px;
+  flex-shrink: 0;
+}
+.task-progress.complete {
+  color: var(--led);
+  border-color: var(--led);
+}
+.dialog fieldset.checklist {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dialog fieldset.checklist legend {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--paper-dim);
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.step input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--copper-bright);
+  flex-shrink: 0;
+}
+.step .field {
+  padding: 5px 8px;
+}
+.step.done .field {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.step.add .btn {
+  padding: 5px 12px;
+}
 .task-due {
   font-family: var(--mono);
   font-size: 0.7rem;

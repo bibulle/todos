@@ -63,6 +63,8 @@ export interface Task {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** Sous-tâches / étapes à cocher */
+  checklist: ChecklistItem[];
   created_at: string;
   updated_at: string;
   module_name: string;
@@ -70,6 +72,14 @@ export interface Task {
 }
 
 export type TaskStatus = 'open' | 'done' | 'all';
+
+export interface ChecklistItem {
+  text: string;
+  done: boolean;
+}
+
+export const MAX_CHECKLIST_ITEMS = 50;
+export const MAX_CHECKLIST_TEXT = 200;
 
 export interface ModuleFields {
   name?: string | null;
@@ -87,6 +97,33 @@ export interface TaskFields {
   due_date?: string | null;
   module_id?: number | null;
   done?: boolean | null;
+  /** Remplace toute la liste */
+  checklist?: unknown;
+}
+
+/** Valide une checklist reçue (API, MCP, import) : [{ text, done }], textes non vides, 50 étapes max. */
+export function cleanChecklist(value: unknown): ChecklistItem[] {
+  if (!Array.isArray(value)) throw new ValidationError('La checklist doit être une liste d’étapes.');
+  if (value.length > MAX_CHECKLIST_ITEMS) throw new ValidationError(`La checklist est limitée à ${MAX_CHECKLIST_ITEMS} étapes.`);
+  return value.map((item) => {
+    const o = typeof item === 'string' ? { text: item, done: false } : (item as Record<string, unknown>);
+    if (!o || typeof o !== 'object') throw new ValidationError('Étape de checklist invalide.');
+    const done = o.done ?? false;
+    if (typeof done !== 'boolean') throw new ValidationError('« done » d’une étape doit valoir true ou false.');
+    return { text: clean(o.text, 'étape', MAX_CHECKLIST_TEXT, true), done };
+  });
+}
+
+/** Lit la checklist stockée (JSON côté SQLite), tolérante aux valeurs anciennes ou absentes. */
+export function parseChecklist(raw: unknown): ChecklistItem[] {
+  if (Array.isArray(raw)) return raw as ChecklistItem[];
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Horodatage ISO 8601 UTC à la seconde, au même format que la version Python. */
@@ -134,6 +171,7 @@ function moduleRow(r: Row): Module {
 function taskRow(r: Row): Task {
   const t = { ...r } as unknown as Task;
   t.done = Boolean(r.done);
+  t.checklist = parseChecklist(r.checklist);
   return t;
 }
 
@@ -175,6 +213,13 @@ export class Db implements Store {
     this.sql.exec(`PRAGMA journal_mode = ${journalMode}`);
     this.sql.exec('PRAGMA busy_timeout = 5000');
     this.sql.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Colonnes ajoutées après coup : ajoutées aux bases existantes au démarrage. */
+  private migrate(): void {
+    const cols = (this.sql.prepare('PRAGMA table_info(tasks)').all() as Row[]).map((c) => String(c.name));
+    if (!cols.includes('checklist')) this.sql.exec("ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]'");
   }
 
   close(): void {
@@ -348,6 +393,7 @@ export class Db implements Store {
       u.done = fields.done ? 1 : 0;
       u.done_at = fields.done ? now() : null;
     }
+    if (fields.checklist !== undefined) u.checklist = JSON.stringify(cleanChecklist(fields.checklist ?? []));
     if (Object.keys(u).length) {
       u.updated_at = now();
       this.applyUpdate('tasks', id, u);

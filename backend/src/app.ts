@@ -162,7 +162,7 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
   );
   r.patch(
     '/tasks/:id',
-    api((req) => db.updateTask(id(req), pick(body(req), ['title', 'notes', 'due_date', 'module_id', 'done']))),
+    api((req) => db.updateTask(id(req), pick(body(req), ['title', 'notes', 'due_date', 'module_id', 'done', 'checklist']))),
   );
   r.delete(
     '/tasks/:id',

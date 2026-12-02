@@ -1,6 +1,6 @@
 import { Component, type OnInit, type ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { Module, Task } from '../models';
+import type { ChecklistItem, Module, Task } from '../models';
 import { StoreService } from '../store.service';
 
 @Component({
@@ -17,6 +17,27 @@ import { StoreService } from '../store.service';
         <label
           >Notes<textarea class="field" name="notes" rows="6" maxlength="20000" placeholder="Détails, liens, mesures…" [(ngModel)]="notes"></textarea>
         </label>
+        <fieldset class="checklist">
+          <legend>Étapes{{ checklist.length ? ' — ' + doneCount() + '/' + checklist.length : '' }}</legend>
+          @for (c of checklist; track $index; let i = $index) {
+            <div class="step" [class.done]="c.done">
+              <input type="checkbox" [(ngModel)]="c.done" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="'Étape faite : ' + c.text" />
+              <input class="field" maxlength="200" [(ngModel)]="c.text" [ngModelOptions]="{ standalone: true }" aria-label="Texte de l'étape" />
+              <button type="button" class="icon-btn" (click)="removeStep(i)" [attr.aria-label]="'Retirer l’étape ' + c.text">✕</button>
+            </div>
+          }
+          <div class="step add">
+            <input
+              #newStep
+              class="field"
+              maxlength="200"
+              placeholder="Ajouter une étape…"
+              aria-label="Nouvelle étape"
+              (keydown.enter)="$event.preventDefault(); addStep(newStep)"
+            />
+            <button type="button" class="btn btn-secondary" (click)="addStep(newStep)" aria-label="Ajouter l’étape">+</button>
+          </div>
+        </fieldset>
         <div class="row">
           <label
             >Module
@@ -58,6 +79,23 @@ export class TaskDialogComponent implements OnInit {
   protected notes = '';
   protected due = '';
   protected moduleId = 0;
+  protected checklist: ChecklistItem[] = [];
+
+  protected doneCount(): number {
+    return this.checklist.filter((c) => c.done).length;
+  }
+
+  protected addStep(input: HTMLInputElement): void {
+    const text = input.value.trim();
+    if (!text || this.checklist.length >= 50) return;
+    this.checklist.push({ text, done: false });
+    input.value = '';
+    input.focus();
+  }
+
+  protected removeStep(i: number): void {
+    this.checklist.splice(i, 1);
+  }
 
   constructor() {
     afterNextRender(() => this.dlg().nativeElement.showModal());
@@ -69,6 +107,7 @@ export class TaskDialogComponent implements OnInit {
     this.notes = t.notes;
     this.due = t.due_date ?? '';
     this.moduleId = t.module_id;
+    this.checklist = t.checklist.map((c) => ({ ...c }));
   }
 
   protected fmt(iso: string): string {
@@ -93,6 +132,7 @@ export class TaskDialogComponent implements OnInit {
         notes: this.notes,
         due_date: this.due || null,
         module_id: this.moduleId,
+        checklist: this.checklist.map((c) => ({ text: c.text.trim(), done: c.done })).filter((c) => c.text),
       }),
     );
   }

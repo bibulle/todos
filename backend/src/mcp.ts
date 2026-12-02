@@ -11,6 +11,7 @@ Bricolage, Home Assistant…).
 - Si le module d'une nouvelle tâche est ambigu, demander à l'utilisateur plutôt que deviner.
 - Pour retrouver une tâche à partir d'une description, utiliser list_tasks avec query.
 - Ne créer un module que si l'utilisateur le demande explicitement.
+- Une tâche peut avoir une checklist d'étapes : add_checklist_items pour en ajouter, check_checklist_item pour cocher une étape (« j'ai posé les poteaux »).
 `;
 
 const moduleRef = z.string().describe('Nom du module (ex. « Électronique ») ou son id');
@@ -27,6 +28,7 @@ function slimTask(t: Task): Record<string, unknown> {
   if (t.notes) out.notes = t.notes;
   if (t.due_date) out.due_date = t.due_date;
   if (t.done_at) out.done_at = t.done_at;
+  if (t.checklist.length) out.checklist = t.checklist.map((c, i) => ({ index: i, ...c }));
   return out;
 }
 
@@ -115,13 +117,63 @@ export function buildMcpServer(db: Store, version: string): McpServer {
         notes: z.string().nullish().describe('Remplace les notes existantes'),
         module: z.string().nullish().describe('Déplacer vers ce module (nom ou id)'),
         due_date: z.string().nullish().describe("AAAA-MM-JJ, ou chaîne vide pour retirer l'échéance"),
+        checklist: z
+          .array(z.object({ text: z.string(), done: z.boolean().default(false) }))
+          .nullish()
+          .describe('Remplace toute la checklist (liste vide pour la supprimer)'),
       },
     },
-    friendly(async ({ task_id, title, notes, module, due_date }) => {
+    friendly(async ({ task_id, title, notes, module, due_date, checklist }) => {
       const fields: TaskFields = { title, notes };
+      if (checklist != null) fields.checklist = checklist;
       if (module) fields.module_id = (await db.findModule(module)).id;
       if (due_date != null) fields.due_date = due_date;
       return slimTask(await db.updateTask(task_id, fields));
+    }),
+  );
+
+  mcp.registerTool(
+    'add_checklist_items',
+    {
+      description: "Ajoute des étapes (sous-tâches à cocher) à la fin de la checklist d'une tâche.",
+      inputSchema: {
+        task_id: taskId,
+        items: z.array(z.string()).min(1).describe('Textes des étapes à ajouter, dans l’ordre'),
+      },
+    },
+    friendly(async ({ task_id, items }) => {
+      const t = await db.getTask(task_id);
+      return slimTask(await db.updateTask(task_id, { checklist: [...t.checklist, ...items.map((text) => ({ text, done: false }))] }));
+    }),
+  );
+
+  mcp.registerTool(
+    'check_checklist_item',
+    {
+      description: "Coche (ou décoche) une étape de la checklist d'une tâche, désignée par son index (0 = première) ou par son texte.",
+      inputSchema: {
+        task_id: taskId,
+        index: z.number().int().min(0).nullish().describe('Position de l’étape (0 = première), voir le champ index renvoyé'),
+        text: z.string().nullish().describe('À défaut d’index : texte (ou début du texte) de l’étape, casse ignorée'),
+        done: z.boolean().default(true).describe('false pour décocher'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    friendly(async ({ task_id, index, text, done }) => {
+      const t = await db.getTask(task_id);
+      let i = index ?? -1;
+      if (i < 0 && text) {
+        const q = text.trim().toLowerCase();
+        i = t.checklist.findIndex((c) => c.text.toLowerCase() === q);
+        if (i < 0) i = t.checklist.findIndex((c) => c.text.toLowerCase().startsWith(q));
+      }
+      if (i < 0 || i >= t.checklist.length) {
+        throw new NotFoundError(
+          `Étape introuvable. Étapes : ${t.checklist.map((c, k) => `${k}: ${c.text}`).join(' ; ') || 'aucune'}.`,
+        );
+      }
+      const checklist = t.checklist.map((c, k) => (k === i ? { ...c, done } : c));
+      return slimTask(await db.updateTask(task_id, { checklist }));
     }),
   );
 

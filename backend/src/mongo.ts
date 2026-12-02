@@ -10,6 +10,7 @@ import {
   MAX_NOTES,
   MAX_TITLE,
   type Module,
+  type ChecklistItem,
   type ModuleFields,
   NotFoundError,
   type Store,
@@ -18,6 +19,8 @@ import {
   ValidationError,
   checkDate,
   clean,
+  cleanChecklist,
+  parseChecklist,
   norm,
   now,
 } from './db.js';
@@ -42,6 +45,8 @@ interface TaskDoc {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  /** absent sur les documents créés avant les checklists = [] */
+  checklist?: ChecklistItem[];
   created_at: string;
   updated_at: string;
 }
@@ -58,7 +63,7 @@ function toModule(d: ModuleDoc): Module {
 
 function toTask(d: TaskDoc, m: Pick<ModuleDoc, 'name' | 'icon'>): Task {
   const { _id, ...rest } = d;
-  return { id: _id, ...rest, module_name: m.name, module_icon: m.icon };
+  return { id: _id, ...rest, checklist: d.checklist ?? [], module_name: m.name, module_icon: m.icon };
 }
 
 function escapeRegex(s: string): string {
@@ -245,6 +250,7 @@ export class MongoStore implements Store {
       due_date: checkDate(dueDate),
       done: false,
       done_at: null,
+      checklist: [],
       created_at: ts,
       updated_at: ts,
     };
@@ -264,6 +270,7 @@ export class MongoStore implements Store {
       u.done = Boolean(fields.done);
       u.done_at = fields.done ? now() : null;
     }
+    if (fields.checklist !== undefined) u.checklist = cleanChecklist(fields.checklist ?? []);
     if (Object.keys(u).length) {
       u.updated_at = now();
       await this.tasks.updateOne({ _id: id }, { $set: u });
@@ -305,6 +312,7 @@ export class MongoStore implements Store {
       due_date: r.due_date == null ? null : String(r.due_date),
       done: Boolean(r.done),
       done_at: r.done_at == null ? null : String(r.done_at),
+      checklist: parseChecklist(r.checklist),
       created_at: String(r.created_at),
       updated_at: String(r.updated_at),
     }));
