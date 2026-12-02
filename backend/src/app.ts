@@ -9,6 +9,7 @@ import type { Config } from './config.js';
 import { Db, NotFoundError, type Store, ValidationError } from './db.js';
 import { buildMcpServer } from './mcp.js';
 import { LoginLimiter } from './ratelimit.js';
+import { computeStats } from './stats.js';
 
 type Handler = (req: Request, res: Response) => unknown;
 
@@ -179,10 +180,17 @@ export function createApp(cfg: Config, db: Store = new Db(cfg.dbPath, cfg.journa
     '/tasks',
     api(async (req, res) => {
       const d = body(req);
-      const t = await db.createTask(Number(d.module_id) || 0, d.title ?? '', d.notes ?? '', d.due_date ?? null);
+      // module_id, ou à défaut `module` = nom du module (pratique depuis Home Assistant)
+      const moduleId = d.module_id != null ? Number(d.module_id) || 0 : d.module != null ? (await db.findModule(String(d.module))).id : 0;
+      const t = await db.createTask(moduleId, d.title ?? '', d.notes ?? '', d.due_date ?? null);
       res.status(201);
       return t;
     }),
+  );
+  // Synthèse pour Home Assistant (capteurs REST) et autres tableaux de bord (#29).
+  r.get(
+    '/stats',
+    api(async () => computeStats(await db.listModules(), await db.listTasks(null, 'open', null, 2000))),
   );
   r.post(
     '/tasks/reorder',

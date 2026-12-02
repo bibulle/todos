@@ -50,8 +50,18 @@ export class Auth {
   };
 
   /** Session web obligatoire. */
+  /** Jeton d'API valide (`Authorization: Bearer …` ou `X-API-Key`) ? Toujours faux si API_TOKEN n'est pas défini. */
+  checkApiToken(req: Request): boolean {
+    if (!this.cfg.apiToken) return false;
+    let token = req.get('x-api-key') ?? '';
+    const authz = req.get('authorization') ?? '';
+    if (!token && authz.toLowerCase().startsWith('bearer ')) token = authz.slice(7).trim();
+    return Boolean(token) && safeEqual(token, this.cfg.apiToken);
+  }
+
+  /** Session web obligatoire, ou jeton d'API (intégrations : Home Assistant, scripts). */
   sessionGuard = (req: Request, res: Response, next: NextFunction): void => {
-    if (this.checkSession(req.cookies?.[COOKIE_NAME])) {
+    if (this.checkSession(req.cookies?.[COOKIE_NAME]) || this.checkApiToken(req)) {
       next();
       return;
     }
