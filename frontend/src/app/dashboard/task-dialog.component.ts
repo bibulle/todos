@@ -28,6 +28,7 @@ import { StoreService } from '../store.service';
           </label>
           <label>Échéance<input class="field" type="date" name="due" [(ngModel)]="due" /></label>
         </div>
+        <label class="check-row"><input type="checkbox" name="pinned" [(ngModel)]="pinned" /> Épinglée en tête du module</label>
         <p class="meta-line">
           Créée le {{ fmt(task().created_at) }}
           @if (task().done_at) {
@@ -58,6 +59,7 @@ export class TaskDialogComponent implements OnInit {
   protected notes = '';
   protected due = '';
   protected moduleId = 0;
+  protected pinned = false;
 
   constructor() {
     afterNextRender(() => this.dlg().nativeElement.showModal());
@@ -69,6 +71,7 @@ export class TaskDialogComponent implements OnInit {
     this.notes = t.notes;
     this.due = t.due_date ?? '';
     this.moduleId = t.module_id;
+    this.pinned = t.pinned;
   }
 
   protected fmt(iso: string): string {
@@ -93,6 +96,7 @@ export class TaskDialogComponent implements OnInit {
         notes: this.notes,
         due_date: this.due || null,
         module_id: this.moduleId,
+        pinned: this.pinned,
       }),
     );
   }

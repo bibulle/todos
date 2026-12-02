@@ -380,6 +380,37 @@ button {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.task-pin {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  cursor: pointer;
+  color: var(--paper-dim);
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+  opacity: 0.35;
+}
+.task-item:hover .task-pin,
+.task-pin:focus-visible {
+  opacity: 1;
+}
+.task-pin.on {
+  color: var(--copper-bright);
+  opacity: 1;
+}
+@media (hover: none) {
+  .task-pin {
+    opacity: 0.6;
+  }
+}
+.dialog label.check-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--paper);
+}
 .task-due {
   font-family: var(--mono);
   font-size: 0.7rem;
